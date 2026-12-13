@@ -150,6 +150,13 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .card-movie{--accent:var(--violet)}
 .card-tree{--accent:var(--gold)}
 .card-gemini{--accent:var(--magenta)}
+.card-tv{--accent:var(--cyan)}
+.card-anime{--accent:#ff7847}
+/* 即将上线占位卡：弱化显示，不可点 */
+.card-soon{opacity:.5;cursor:default}
+.card-soon:hover{transform:none;border-color:color-mix(in srgb,var(--accent) 45%,transparent);
+  box-shadow:0 0 0 rgba(0,0,0,0),inset 0 0 42px rgba(0,0,0,.45)}
+.card-soon .more::after{content:" ]"}
 
 /* ---------- 页脚 ---------- */
 .foot{border-top:1px solid rgba(0,240,255,.18);color:var(--ink-2);font-size:12.5px;
@@ -233,6 +240,18 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
     <p>星河凝翠 · 圣夜繁花，Gemini 做的另一棵圣诞树。</p>
     <span class="more">进入</span>
   </a>
+  <div class="card card-tv card-soon reveal">
+    <p class="kicker">// 05 · TV</p>
+    <h2>电视剧</h2>
+    <p>国产剧、韩剧、日美剧，追过的剧都收在这里。</p>
+    <span class="more">即将上线</span>
+  </div>
+  <div class="card card-anime card-soon reveal">
+    <p class="kicker">// 06 · Anime</p>
+    <h2>动漫</h2>
+    <p>动漫宇宙，看过的番剧清单。</p>
+    <span class="more">即将上线</span>
+  </div>
 </main>
 
 <footer class="foot">

@@ -636,6 +636,8 @@ html[data-theme="dark"] .hero h1::after {
 
 .poster {
   position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
   border-radius: var(--radius-sm);
   overflow: hidden;
   background: var(--surface-2);
@@ -643,14 +645,20 @@ html[data-theme="dark"] .hero h1::after {
   box-shadow: 0 6px 20px rgba(0, 0, 0, .45);
   transition: border-color .25s ease, box-shadow .25s ease;
 }
+.poster picture {
+  width: 100%;
+  height: 100%;
+}
 .movie-card:hover .poster {
   border-color: var(--violet);
   box-shadow: 0 0 22px rgba(185, 103, 255, .32), 0 8px 24px rgba(0, 0, 0, .55);
 }
-/* 海报按原始比例完整展示，不裁切、不加滤镜（66 部海报并非标准 2:3） */
+/* 网格与时间线统一 2:3 比例保证整排绝对齐平；详情页 .detail-poster 仍保留完整原图比例 */
 .poster img {
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
   display: block;
   transition: transform .5s cubic-bezier(.2, .8, .2, 1);
 }
@@ -1139,7 +1147,7 @@ kbd {
   padding: clamp(20px, 3vw, 34px);
 }
 .detail-poster { border-radius: 12px; overflow: hidden; background: var(--surface-2); box-shadow: 0 12px 32px rgba(0, 0, 0, .45); align-self: start; }
-/* 详情页海报按原始比例完整展示，不裁切（66 部海报并非标准 2:3） */
+/* 详情页海报按原始比例完整展示，不裁切 */
 .detail-poster img { width: 100%; height: auto; display: block; }
 
 .detail-kicker { font-size: 12px; letter-spacing: .22em; color: var(--accent); font-weight: 600; margin-bottom: 8px; }

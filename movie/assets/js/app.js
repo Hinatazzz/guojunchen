@@ -363,7 +363,7 @@
   }
 
   var timelineDecade = 'all';
-  var timelineView = 'feature'; // 默认使用 2017 年同款赛博横向展板卡
+  var timelineView = 'poster'; // 默认海报视图（1-2 部孤立年份保留展板卡），可随时切换到全展板视图
   try {
     var savedTlView = localStorage.getItem('movie-tl-view');
     if (savedTlView === 'feature' || savedTlView === 'poster') timelineView = savedTlView;

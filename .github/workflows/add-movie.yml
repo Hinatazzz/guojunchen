@@ -70,7 +70,7 @@ jobs:
           python - <<'PY'
           import json, os, pathlib, re, sys
           sys.path.insert(0, "tools")
-          from add_movie import fetch_movie_bundle, render_v121_card, _series_keeps_english_aka
+          from add_movie import fetch_movie_bundle, render_v121_card, _series_keeps_english_aka, upsert_movie_summaries
           from poster_utils import download_and_convert_poster, generate_site_poster_variants
           from sync_movie_archive import DATA_JS, MANIFEST, MOVIE_INDEX, SITE_INDEX, POSTERS_DIR, load_existing_data_js, update_count_in_file
 
@@ -164,6 +164,9 @@ jobs:
           years = [m["year"] for m in movies if m.get("year")]
           for p in (MANIFEST, MOVIE_INDEX, SITE_INDEX):
               update_count_in_file(p, old_count, len(movies), min(years), max(years))
+          if bundle.get("imdb_id") and bundle.get("summary"):
+              upsert_movie_summaries({bundle["imdb_id"]: bundle["summary"]})
+              print(f"Updated summary.js for {bundle['imdb_id']}")
           print(f"Updated website archive: {old_count} -> {len(movies)} ({pid})")
           PY
 
@@ -174,7 +177,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add index.html movie/index.html movie/manifest.webmanifest movie/assets/js/data.js movie/assets/posters/
+          git add index.html movie/index.html movie/manifest.webmanifest movie/assets/js/data.js movie/assets/js/summary.js movie/assets/posters/
           if git diff --cached --quiet; then
             echo "No changes to commit."
             exit 0

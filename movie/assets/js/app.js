@@ -716,9 +716,111 @@
   /* ---------- 8. 详情弹窗 ---------- */
   var modal = $('#detailModal');
   var detailBody = $('#detailBody');
+  var lightbox = $('#posterLightbox');
+  var lightboxStage = $('#lightboxStage');
   var currentIdx = -1;
   var lastFocus = null;
+  var lastLbFocus = null;
   var navList = [];
+
+  // 剧情简介按需懒加载：首次打开任意影片详情时才拉取 summary.js，不影响首屏加载速度
+  var summaryState = 'idle';
+  var summaryQueue = [];
+  function ensureSummaries(cb) {
+    if (window.MOVIE_SUMMARIES) {
+      summaryState = 'loaded';
+      if (cb) cb();
+      return;
+    }
+    if (summaryState === 'error') {
+      if (cb) cb();
+      return;
+    }
+    if (cb) summaryQueue.push(cb);
+    if (summaryState === 'loading') return;
+    summaryState = 'loading';
+    var s = document.createElement('script');
+    s.src = 'assets/js/summary.js?v=102';
+    s.async = true;
+    s.onload = function () {
+      summaryState = 'loaded';
+      var q = summaryQueue.slice();
+      summaryQueue = [];
+      q.forEach(function (fn) { try { fn(); } catch (err) {} });
+    };
+    s.onerror = function () {
+      summaryState = 'error';
+      var q = summaryQueue.slice();
+      summaryQueue = [];
+      q.forEach(function (fn) { try { fn(); } catch (err) {} });
+    };
+    document.head.appendChild(s);
+  }
+
+  function summaryInnerHTML(text) {
+    if (!text) return '';
+    var paras = String(text).split(/\n+/).map(function (p) { return p.trim(); }).filter(Boolean);
+    if (!paras.length) return '';
+    return '<section class="detail-summary" aria-label="剧情简介">' +
+      '<div class="detail-summary-head"><span class="detail-summary-label">剧情简介</span></div>' +
+      '<div class="detail-summary-text is-clamped">' +
+        paras.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
+      '</div>' +
+      '<button class="detail-summary-toggle" type="button" aria-expanded="false" hidden>展开全文</button>' +
+    '</section>';
+  }
+
+  function checkSummaryClamp(slot) {
+    if (!slot) return;
+    var textEl = $('.detail-summary-text', slot);
+    var btn = $('.detail-summary-toggle', slot);
+    if (!textEl || !btn) return;
+    window.requestAnimationFrame(function () {
+      if (!slot.isConnected) return;
+      var overflowing = textEl.scrollHeight > textEl.clientHeight + 2;
+      if (overflowing) {
+        btn.hidden = false;
+      } else {
+        btn.hidden = true;
+        textEl.classList.remove('is-clamped');
+      }
+    });
+  }
+
+  function hydrateSummary(m) {
+    if (!m || !m.imdbId) return;
+    var slot = $('#detailSummarySlot');
+    if (!slot || slot.getAttribute('data-imdb') !== m.imdbId) return;
+    var map = window.MOVIE_SUMMARIES;
+    var text = map && map[m.imdbId];
+    if (text) {
+      slot.innerHTML = summaryInnerHTML(text);
+      checkSummaryClamp(slot);
+    } else {
+      slot.innerHTML = '';
+    }
+  }
+
+  function openLightbox(m) {
+    if (!lightbox || !lightboxStage || !m) return;
+    lastLbFocus = document.activeElement;
+    lightboxStage.innerHTML =
+      pictureHTML(m.poster, 'alt="' + esc(m.title) + ' 原图海报" decoding="async"') +
+      '<figcaption class="lightbox-cap">' + esc(m.title) + ' · ' + m.year + '</figcaption>';
+    lightbox.hidden = false;
+    var closeBtn = $('.lightbox-close', lightbox);
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
+  }
+
+  function closeLightbox() {
+    if (!lightbox || lightbox.hidden) return;
+    lightbox.hidden = true;
+    if (lightboxStage) lightboxStage.innerHTML = '';
+    if (lastLbFocus && lastLbFocus.focus && !modal.hidden) {
+      lastLbFocus.focus({ preventScroll: true });
+    }
+    lastLbFocus = null;
+  }
 
   function rateHTML(label, score, countText, emptyText) {
     if (score == null) {
@@ -731,15 +833,15 @@
 
   function detailHTML(m) {
     var specs = [];
-    if (m.director) specs.push(['导演', m._directors.map(tagLink).join('')]);
-    if (m.writer) specs.push(['编剧', esc(m.writer)]);
-    if (m.cast) specs.push(['主演', m._cast.map(tagLink).join('')]);
-    if (m.genre) specs.push(['类型', m._genres.map(tagFilter).join('')]);
-    if (m.country) specs.push(['地区', m._countries.map(tagFilter).join('')]);
-    if (m.language) specs.push(['语言', esc(m.language)]);
-    if (m.releaseDateRaw) specs.push(['上映', esc(m.releaseDateRaw)]);
-    if (m.runtime) specs.push(['片长', esc(m.runtime)]);
-    if (m.imdbId) specs.push(['IMDb', '<span class="tag">' + esc(m.imdbId) + '</span>']);
+    if (m.director) specs.push(['导演', '<div class="tag-list">' + m._directors.map(function (n) { return tagLink(n, '导演'); }).join('') + '</div>', false]);
+    if (m.writer) specs.push(['编剧', esc(m.writer), false]);
+    if (m.cast) specs.push(['主演', '<div class="tag-list">' + m._cast.map(function (n) { return tagLink(n, '主演'); }).join('') + '</div>', false]);
+    if (m.genre) specs.push(['类型', '<div class="tag-list">' + m._genres.map(function (n) { return tagFilter(n, '类型'); }).join('') + '</div>', false]);
+    if (m.country) specs.push(['地区', '<div class="tag-list">' + m._countries.map(function (n) { return tagFilter(n, '地区'); }).join('') + '</div>', false]);
+    if (m.language) specs.push(['语言', esc(m.language), true]);
+    if (m.releaseDateRaw) specs.push(['上映', esc(m.releaseDateRaw), true]);
+    if (m.runtime) specs.push(['片长', esc(m.runtime), true]);
+    if (m.imdbId) specs.push(['IMDb', '<span class="tag">' + esc(m.imdbId) + '</span>', true]);
 
     var links = '';
     if (m.imdbId) {
@@ -782,12 +884,17 @@
     var narrow = isNarrow();
     var dbCount = fmtCount(m.douban.count) + (narrow ? '' : '评价');
     var imCount = fmtCount(m.imdb.count) + (narrow ? '' : '评价');
+    var initSummary = (window.MOVIE_SUMMARIES && m.imdbId && window.MOVIE_SUMMARIES[m.imdbId])
+      ? summaryInnerHTML(window.MOVIE_SUMMARIES[m.imdbId]) : '';
 
     return '<div class="detail">' +
-      '<div class="detail-poster">' +
+      '<button class="detail-poster" type="button" data-zoom-poster aria-label="查看大图海报：' + esc(m.title) + '" title="点击查看原图海报">' +
         pictureHTML(m.poster, 'alt="' + esc(m.title) + ' 海报" decoding="async" fetchpriority="high" width="' + ((m.thumbW || 240) * 2) + '" height="' + ((m.thumbH || 360) * 2) + '"') +
-      '</div>' +
-      '<div class="detail-main">' +
+        '<span class="detail-poster-zoom" aria-hidden="true">' +
+          '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5M11 8v6M8 11h6"/></svg>' +
+        '</span>' +
+      '</button>' +
+      '<div class="detail-head">' +
         '<p class="detail-kicker">' + m.year + ' · ' + esc(m._countries.join(' / ')) + '</p>' +
         '<h2 id="detailTitle">' + esc(m.title) + '</h2>' +
         (m.aka ? '<p class="detail-aka">又名：' + esc(m.aka) + '</p>' : '') +
@@ -796,8 +903,11 @@
           rateHTML('IMDb', m.imdb.score ? m.imdb.score.toFixed(1) : null, imCount) +
           rateHTML('烂番茄', m.rt != null ? m.rt + '%' : null, narrow ? '' : 'Tomatometer', '无评分') +
         '</div>' +
+      '</div>' +
+      '<div class="detail-extra">' +
+        '<div class="detail-summary-slot" id="detailSummarySlot" data-imdb="' + esc(m.imdbId || '') + '">' + initSummary + '</div>' +
         '<dl class="spec">' + specs.map(function (r) {
-          return '<div class="spec-row"><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>';
+          return '<div class="spec-row' + (r[2] ? ' is-meta' : '') + '"><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>';
         }).join('') + '</dl>' +
         '<div class="detail-links">' + links + '</div>' +
         relatedHTML +
@@ -805,16 +915,19 @@
     '</div>';
   }
 
-  function tagLink(name) {
-    return '<button class="tag is-link" type="button" data-person="' + esc(name) + '">' + esc(name) + '</button>';
+  function tagLink(name, role) {
+    var tip = '点击筛选' + (role || '') + '：' + name;
+    return '<button class="tag is-link" type="button" data-person="' + esc(name) + '" title="' + esc(tip) + '">' + esc(name) + '</button>';
   }
-  function tagFilter(name) {
-    return '<button class="tag is-link" type="button" data-filter="' + esc(name) + '">' + esc(name) + '</button>';
+  function tagFilter(name, kind) {
+    var tip = '点击筛选' + (kind || '') + '：' + name;
+    return '<button class="tag is-link" type="button" data-filter="' + esc(name) + '" title="' + esc(tip) + '">' + esc(name) + '</button>';
   }
 
   function openDetail(idx, push) {
     var m = MOVIES[idx];
     if (!m) return;
+    closeLightbox();
     currentIdx = idx;
     if (push !== false) {
       try { history.replaceState(null, '', '#film-' + m.imdbId); } catch (err) {}
@@ -829,9 +942,20 @@
     if (panel) panel.scrollTop = 0;
     var closeBtn = $('.modal-close', modal);
     if (closeBtn) closeBtn.focus({ preventScroll: true });
+
+    // 首次打开时懒加载剧情简介；若已加载则直接计算是否需要折叠按钮
+    var slot = $('#detailSummarySlot');
+    if (window.MOVIE_SUMMARIES) {
+      if (slot && slot.firstElementChild) checkSummaryClamp(slot);
+    } else {
+      ensureSummaries(function () {
+        if (currentIdx === idx) hydrateSummary(m);
+      });
+    }
   }
 
   function closeDetail() {
+    closeLightbox();
     if (modal.hidden) return;
     modal.hidden = true;
     document.body.classList.remove('is-locked');
@@ -851,8 +975,33 @@
   }
 
   function bindDetail() {
+    if (lightbox) {
+      lightbox.addEventListener('click', function (e) {
+        if (e.target.closest('[data-lb-close]')) closeLightbox();
+      });
+    }
+
     modal.addEventListener('click', function (e) {
       if (e.target.closest('[data-close]')) { closeDetail(); return; }
+
+      var zoomBtn = e.target.closest('[data-zoom-poster]');
+      if (zoomBtn) {
+        var mvZoom = MOVIES[currentIdx];
+        if (mvZoom) openLightbox(mvZoom);
+        return;
+      }
+
+      var sumToggle = e.target.closest('.detail-summary-toggle');
+      if (sumToggle) {
+        var box = sumToggle.closest('.detail-summary');
+        var textEl = box && $('.detail-summary-text', box);
+        if (textEl) {
+          var expanded = !textEl.classList.toggle('is-clamped');
+          sumToggle.textContent = expanded ? '收起' : '展开全文';
+          sumToggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        }
+        return;
+      }
 
       var copyBtn = e.target.closest('[data-copy-link]');
       if (copyBtn) {
@@ -921,6 +1070,13 @@
     $('#detailNext').addEventListener('click', function () { stepDetail(1); });
 
     document.addEventListener('keydown', function (e) {
+      if (lightbox && !lightbox.hidden) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeLightbox();
+        }
+        return;
+      }
       if (modal.hidden) return;
       if (e.key === 'Escape') closeDetail();
       if (e.key === 'ArrowLeft' && !isNarrow()) stepDetail(-1);
@@ -941,40 +1097,66 @@
       }
     });
 
-    // 移动端：下滑关闭抽屉（仅在内容已滚到顶部时触发）
+    // 移动端：下拉关闭抽屉 + 左右滑动切换上一部/下一部（自动锁定手势轴，不干扰纵向滚动）
     var panel = $('.modal-panel', modal);
-    var startY = 0, startScroll = 0, dragging = false;
+    var startX = 0, startY = 0, startScroll = 0, dragging = false, lockAxis = '';
 
     panel.addEventListener('touchstart', function (e) {
-      if (!isMobile() || e.touches.length !== 1) return;
+      if (!isMobile() || e.touches.length !== 1 || (lightbox && !lightbox.hidden)) return;
+      startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
       startScroll = panel.scrollTop;
       dragging = true;
+      lockAxis = '';
       panel.style.transition = 'none';
     }, { passive: true });
 
     panel.addEventListener('touchmove', function (e) {
       if (!dragging) return;
+      var dx = e.touches[0].clientX - startX;
       var dy = e.touches[0].clientY - startY;
-      if (startScroll <= 0 && dy > 0) {
+      if (!lockAxis) {
+        if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.25 && navList.length > 1) {
+          lockAxis = 'x';
+        } else if (startScroll <= 0 && dy > 0) {
+          lockAxis = 'y';
+        } else {
+          dragging = false;
+          panel.style.transition = '';
+          panel.style.transform = '';
+          return;
+        }
+      }
+      if (lockAxis === 'x') {
+        var damp = Math.max(-48, Math.min(48, dx * 0.28));
+        panel.style.transform = 'translateX(' + damp + 'px)';
+      } else if (lockAxis === 'y' && dy > 0) {
         panel.style.transform = 'translateY(' + dy + 'px)';
-      } else {
-        panel.style.transform = '';
       }
     }, { passive: true });
 
+    function resetSwipe() {
+      dragging = false;
+      lockAxis = '';
+      panel.style.transition = '';
+      panel.style.transform = '';
+    }
+
     panel.addEventListener('touchend', function (e) {
       if (!dragging) return;
-      dragging = false;
-      panel.style.transition = '';
-      var dy = (e.changedTouches[0] ? e.changedTouches[0].clientY : startY) - startY;
-      if (startScroll <= 0 && dy > 110) {
-        panel.style.transform = '';
+      var axis = lockAxis;
+      var touch = e.changedTouches[0];
+      var dx = (touch ? touch.clientX : startX) - startX;
+      var dy = (touch ? touch.clientY : startY) - startY;
+      resetSwipe();
+      if (axis === 'x' && Math.abs(dx) > 60) {
+        stepDetail(dx < 0 ? 1 : -1);
+      } else if (axis === 'y' && startScroll <= 0 && dy > 110) {
         closeDetail();
-      } else {
-        panel.style.transform = '';
       }
     });
+    panel.addEventListener('touchcancel', resetSwipe);
   }
 
   /* ---------- 9. 导航与全局交互 ---------- */

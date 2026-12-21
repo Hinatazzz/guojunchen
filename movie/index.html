@@ -39,9 +39,9 @@
     }
   } catch (e) {}
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=cyber5">
+<link rel="stylesheet" href="assets/css/style.css?v=cyber6">
 <script defer src="assets/js/data.js?v=102"></script>
-<script defer src="assets/js/app.js?v=cyber7"></script>
+<script defer src="assets/js/app.js?v=cyber8"></script>
 </head>
 <body>
 
@@ -302,6 +302,15 @@
     </button>
     <div class="modal-body" id="detailBody"></div>
   </div>
+</div>
+
+<!-- ============ 海报全屏灯箱 ============ -->
+<div class="lightbox" id="posterLightbox" role="dialog" aria-modal="true" aria-label="海报大图预览" hidden>
+  <div class="lightbox-backdrop" data-lb-close></div>
+  <button class="lightbox-close" type="button" data-lb-close aria-label="关闭大图">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <figure class="lightbox-stage" id="lightboxStage" data-lb-close></figure>
 </div>
 
 <button class="back-top" id="backTop" type="button" aria-label="回到顶部">

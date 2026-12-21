@@ -263,13 +263,115 @@ def parse_douban_html(page_html: str) -> dict[str, Any]:
         poster_url = poster_url.replace("/s_ratio_poster/", "/l/").replace("/m_ratio_poster/", "/l/")
         poster_url = poster_url.replace(".webp", ".jpg")
 
+    # 剧情简介（优先取完整版 .all.hidden，没有再取 property="v:summary"；绝不编造）
+    summary = parse_douban_summary(page_html)
+
     return {
         "title": title,
         "fields": fields,
         "douban_score": score,
         "douban_count": votes,
         "poster_url": poster_url,
+        "summary": summary,
     }
+
+
+def _clean_summary_text(text: str) -> str:
+    """清理剧情简介中的 ©豆瓣 版权尾巴与多余缩进，保留段落换行。"""
+    text = re.sub(r"©\s*豆瓣\s*$", "", text.strip())
+    paras = []
+    for line in text.splitlines():
+        s = re.sub(r"^[\s\u3000]+|[\s\u3000]+$", "", line)
+        s = re.sub(r"[ \t]{2,}", " ", s)
+        if s:
+            paras.append(s)
+    return "\n".join(paras)
+
+
+def parse_douban_summary(page_html: str) -> str:
+    """从豆瓣条目页提取真实「剧情简介」原文，清理 ©豆瓣 与多余缩进。"""
+    m_block = re.search(r'<div[^>]+id="link-report-intra"[^>]*>(.*?)</div>', page_html, re.S | re.I)
+    scope = m_block.group(1) if m_block else page_html
+
+    raw = ""
+    m_all = re.search(r'<span[^>]+class="all\s+hidden"[^>]*>(.*?)</span>', scope, re.S | re.I)
+    if m_all:
+        raw = m_all.group(1)
+    else:
+        m_sum = re.search(r'<span[^>]+property="v:summary"[^>]*>(.*?)</span>', scope, re.S | re.I)
+        if m_sum:
+            raw = m_sum.group(1)
+    if not raw:
+        return ""
+
+    # 保留分段换行
+    raw = re.sub(r"<br\s*/?>", "\n", raw, flags=re.I)
+    raw = re.sub(r"</p\s*>", "\n", raw, flags=re.I)
+    text = html.unescape(re.sub(r"<[^>]+>", "", raw))
+    return _clean_summary_text(text)
+
+
+def fetch_douban_mobile_summary(douban_id: str) -> tuple[str, str]:
+    """抓取豆瓣移动版条目页 HTML 的 <section class="subject-intro"> 完整剧情简介。"""
+    url = f"https://m.douban.com/movie/subject/{douban_id}/"
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+            "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+        ),
+        "Accept-Language": "zh-CN,zh;q=0.9",
+    }
+    page_html = http_get(url, headers=headers, timeout=15, retries=2).decode("utf-8", errors="replace")
+    m_title = re.search(r"<title[^>]*>(.*?)</title>", page_html, re.S | re.I)
+    page_title = _strip_tags(m_title.group(1)) if m_title else ""
+    m_sec = re.search(r'<section[^>]*class="subject-intro"[^>]*>(.*?)</section>', page_html, re.S | re.I)
+    if not m_sec:
+        return "", page_title
+    m_p = re.search(r"<p[^>]*>(.*?)</p>", m_sec.group(1), re.S | re.I)
+    if not m_p:
+        return "", page_title
+    raw = re.sub(r"<br\s*/?>", "\n", m_p.group(1), flags=re.I)
+    text = html.unescape(re.sub(r"<[^>]+>", "", raw))
+    return _clean_summary_text(text), page_title
+
+
+def fetch_douban_rexxar_summary(douban_id: str) -> tuple[str, str]:
+    """调用豆瓣移动版官方 Rexxar API 获取完整剧情简介 intro（毫秒级、结构化）。"""
+    url = f"https://m.douban.com/rexxar/api/v2/movie/{douban_id}"
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+            "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+        ),
+        "Referer": f"https://m.douban.com/movie/subject/{douban_id}/",
+        "Accept": "application/json, text/plain, */*",
+    }
+    obj = http_get_json(url, headers=headers, timeout=15)
+    intro = _clean_summary_text(str(obj.get("intro") or ""))
+    return intro, str(obj.get("title") or "")
+
+
+def resolve_douban_id_via_suggest_year(title: str, year: int | None = None) -> str:
+    """带年份精确匹配的豆瓣 Suggest 查 ID（避免同名影片误配）。"""
+    url = f"https://movie.douban.com/j/subject_suggest?q={urllib.parse.quote(title)}"
+    try:
+        items = http_get_json(url, headers={"Referer": "https://movie.douban.com/"})
+    except Exception:
+        return ""
+    if not isinstance(items, list):
+        return ""
+    movies = [it for it in items if it.get("type") == "movie" and str(it.get("id", "")).isdigit()]
+    if year:
+        for it in movies:
+            if it.get("title") == title and str(it.get("year", "")) == str(year):
+                return str(it["id"])
+        for it in movies:
+            if str(it.get("year", "")) == str(year):
+                return str(it["id"])
+    for it in movies:
+        if it.get("title") == title:
+            return str(it["id"])
+    return ""
 
 
 def fetch_douban_subject(douban_id: str) -> tuple[dict[str, Any], str]:
@@ -278,6 +380,13 @@ def fetch_douban_subject(douban_id: str) -> tuple[dict[str, Any], str]:
     try:
         raw = http_get(target_url, headers={"Referer": "https://movie.douban.com/"}, retries=2)
         parsed = parse_douban_html(raw.decode("utf-8", errors="replace"))
+        if not parsed.get("summary"):
+            try:
+                intro, _ = fetch_douban_rexxar_summary(douban_id)
+                if intro:
+                    parsed["summary"] = intro
+            except Exception:
+                pass
         return parsed, "douban-direct"
     except Exception as direct_err:
         # 降级：Wayback CDX API 查找最新 200 快照
@@ -294,6 +403,13 @@ def fetch_douban_subject(douban_id: str) -> tuple[dict[str, Any], str]:
                     try:
                         wb_html = http_get(wb_url, timeout=25, retries=2).decode("utf-8", errors="replace")
                         parsed = parse_douban_html(wb_html)
+                        if not parsed.get("summary"):
+                            try:
+                                intro, _ = fetch_douban_rexxar_summary(douban_id)
+                                if intro:
+                                    parsed["summary"] = intro
+                            except Exception:
+                                pass
                         return parsed, f"wayback:{ts}"
                     except Exception:
                         continue

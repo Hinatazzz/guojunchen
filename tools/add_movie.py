@@ -62,8 +62,32 @@ from sync_movie_archive import (  # noqa: E402
 )
 
 CACHE_DIR = ROOT / ".cache"
+SUMMARY_JS = ROOT / "movie" / "assets" / "js" / "summary.js"
 DEFAULT_WATCHLIST_ID = "1OwufTGnE_mkhdtav3a0SnpPLBGltr5Sp"
 DEFAULT_POSTER_FOLDER_ID = "1a8Bh_EOk4HEpwwaADEaDGJi_Ipo4ZzDZ"
+
+
+def upsert_movie_summaries(new_entries: dict[str, str], summary_js_path: Path = SUMMARY_JS) -> int:
+    """将新增影片的真实豆瓣剧情简介合并写入 movie/assets/js/summary.js（不动 Obsidian）。"""
+    clean = {k.strip(): v.strip() for k, v in new_entries.items() if k and v and v.strip()}
+    if not clean:
+        return 0
+    existing: dict[str, str] = {}
+    if summary_js_path.exists():
+        raw = summary_js_path.read_text(encoding="utf-8")
+        m = re.search(r"window\.MOVIE_SUMMARIES\s*=\s*(\{.*\})\s*;?\s*$", raw, re.S)
+        if m:
+            existing = json.loads(m.group(1))
+    existing.update(clean)
+    summary_js_path.parent.mkdir(parents=True, exist_ok=True)
+    summary_js_path.write_text(
+        "// 由 tools/fetch_summaries.py / tools/add_movie.py 自动生成（真实豆瓣剧情简介，按 imdbId 索引，按需懒加载）。\n"
+        + "window.MOVIE_SUMMARIES = "
+        + json.dumps(existing, ensure_ascii=False, separators=(",", ":"))
+        + ";\n",
+        encoding="utf-8",
+    )
+    return len(clean)
 
 CJK_OR_JP_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
 ASCII_LATIN_ONLY_RE = re.compile(r"^[\x20-\x7e\u00c0-\u024f]+$")
@@ -324,6 +348,7 @@ def fetch_movie_bundle(
             "douban_score": raw.get("douban_score"),
             "douban_count": raw.get("douban_count"),
             "poster_url": raw.get("poster_url", ""),
+            "summary": str(raw.get("summary") or "").strip(),
         }
         if not imdb_id:
             imdb_id = fields.get("IMDb", "") or raw.get("imdb_id", "")
@@ -383,6 +408,7 @@ def fetch_movie_bundle(
         "imdb_count": imdb_count,
         "rt": rt_score,
         "poster_url": douban_data.get("poster_url", ""),
+        "summary": str(douban_data.get("summary") or "").strip(),
         "sources": sources,
     }
 
@@ -622,6 +648,14 @@ def main() -> int:
             [sys.executable, str(TOOLS_DIR / "sync_movie_archive.py"), "--md", str(arch_new), "--apply"],
             check=True,
         )
+        summary_updates = {
+            b["imdb_id"]: b["summary"]
+            for b, _ in succeeded
+            if b.get("imdb_id") and b.get("summary")
+        }
+        if summary_updates:
+            n_sum = upsert_movie_summaries(summary_updates)
+            print(f"  [剧情简介] 已同步 {n_sum} 条到 movie/assets/js/summary.js")
 
     print(f"\n全部完成！备份保存在：{work_dir}")
     print("如需回滚 Drive，请执行：python tools/add_movie.py --rollback")

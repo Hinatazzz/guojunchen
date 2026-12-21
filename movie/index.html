@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>电影档案 · 105 部私人片单</title>
 <meta name="description" content="一份按上映时间排列的私人电影片单：105 部影片，1988–2026，涵盖豆瓣、IMDb、烂番茄三方评分。">
-<meta name="theme-color" id="themeColor" content="#0b0b0d">
+<meta name="theme-color" id="themeColor" content="#05060a">
 <meta name="robots" content="index, follow">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="电影档案">
@@ -23,7 +23,7 @@
 <meta name="twitter:description" content="1988–2026，105 部影片，三方评分，按上映时间排列。">
 <meta name="twitter:image" content="https://guojunchen.com/movie/assets/posters/p004.jpg">
 <meta name="twitter:image:alt" content="电影档案私人片单海报">
-<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/img/favicon.svg?v=cyber2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/img/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="canonical" href="https://guojunchen.com/movie/">
@@ -34,14 +34,14 @@
     if (savedTheme === 'light' || savedTheme === 'dark') {
       document.documentElement.setAttribute('data-theme', savedTheme);
       document.getElementById('themeColor').setAttribute(
-        'content', savedTheme === 'light' ? '#f7f5f1' : '#0b0b0d'
+        'content', savedTheme === 'light' ? '#f3f6fb' : '#05060a'
       );
     }
   } catch (e) {}
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=opt2">
+<link rel="stylesheet" href="assets/css/style.css?v=cyber2">
 <script defer src="assets/js/data.js?v=3fe3fefa"></script>
-<script defer src="assets/js/app.js?v=opt4"></script>
+<script defer src="assets/js/app.js?v=cyber1"></script>
 </head>
 <body>
 
@@ -92,7 +92,7 @@
 
   <div class="wrap hero-inner">
     <p class="eyebrow">PRIVATE FILM ARCHIVE · 1988 — 2026</p>
-    <h1 id="heroTitle">电影档案</h1>
+    <h1 id="heroTitle" data-text="电影档案">电影档案</h1>
     <p class="hero-lede">
       105 部看过的电影，按最早上映日期从早到晚排开。<br>
       每一部都核对过豆瓣条目页的信息栏，评分取自豆瓣、IMDb 与烂番茄三方。

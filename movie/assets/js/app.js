@@ -956,7 +956,7 @@
       var now = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', now);
       var themeColor = $('#themeColor');
-      if (themeColor) themeColor.setAttribute('content', now === 'light' ? '#f7f5f1' : '#0b0b0d');
+      if (themeColor) themeColor.setAttribute('content', now === 'light' ? '#f3f6fb' : '#05060a');
       try { localStorage.setItem('movie-theme', now); } catch (err) {}
       showToast(now === 'light' ? '已切换到浅色' : '已切换到深色');
     });

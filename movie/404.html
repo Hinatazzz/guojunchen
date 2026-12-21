@@ -6,7 +6,7 @@
 <title>没找到这一页 · 电影档案</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b0b0d">
-<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/movie/assets/img/favicon.svg" type="image/svg+xml">
 <style>
   :root { --bg:#0b0b0d; --text:#f1efe9; --sub:#8a867d; --accent:#a63d40; }
   html[data-theme="light"] { --bg:#f7f5f1; --text:#17161a; --sub:#7c786f; }
@@ -20,11 +20,14 @@
   .code { font-size: 72px; font-weight: 700; letter-spacing: .04em; color: var(--accent); line-height: 1; }
   h1 { font-size: 22px; margin: 14px 0 8px; }
   p { color: var(--sub); font-size: 15px; margin: 0 0 28px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
   a {
-    display: inline-block; padding: 12px 26px; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 10px 24px; border-radius: 999px;
     background: var(--accent); color: #fff; text-decoration: none; font-size: 15px;
     min-height: 44px;
   }
+  a.ghost { background: transparent; color: var(--text); border: 1px solid rgba(128,128,128,.35); }
 </style>
 </head>
 <body>
@@ -32,7 +35,10 @@
   <div class="code">404</div>
   <h1>这一页不在片单里</h1>
   <p>可能是链接输错了，或者这部片子还没被收进来。</p>
-  <a href="./">回到电影档案</a>
+  <div class="actions">
+    <a href="/movie/">回到电影档案</a>
+    <a class="ghost" href="/">回到主站</a>
+  </div>
 </main>
 <script>
   try {

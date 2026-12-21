@@ -1,0 +1,183 @@
+name: Add Movie (电影档案一键加片)
+
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: "电影中文片名（必填，例如：怦然心动）"
+        required: true
+        type: string
+      douban_id:
+        description: "豆瓣条目 ID（可选，自动解析失败时填写）"
+        required: false
+        type: string
+        default: ""
+      imdb_id:
+        description: "IMDb 编号（可选，如 tt0817177）"
+        required: false
+        type: string
+        default: ""
+      rt_slug:
+        description: "烂番茄 slug（可选，如 flipped）"
+        required: false
+        type: string
+        default: ""
+      douban_json:
+        description: "网页端 Gemini 整理的新片 JSON（可选，无 Wayback 快照时粘贴）"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "仅演练校验，不提交到网站"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  add-movie:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Pillow
+        run: python -m pip install --quiet Pillow
+
+      - name: Prepare optional JSON input
+        if: ${{ inputs.douban_json != '' }}
+        env:
+          MOVIE_JSON: ${{ inputs.douban_json }}
+        run: |
+          python -c "import os, json, pathlib; p = pathlib.Path('/tmp/movie_input.json'); obj = json.loads(os.environ['MOVIE_JSON']); p.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding='utf-8'); print('Parsed JSON keys:', list(obj.keys()))"
+
+      - name: Fetch metadata & update /movie/ data (website only)
+        env:
+          M_TITLE: ${{ inputs.title }}
+          M_DOUBAN_ID: ${{ inputs.douban_id }}
+          M_IMDB_ID: ${{ inputs.imdb_id }}
+          M_RT_SLUG: ${{ inputs.rt_slug }}
+          M_HAS_JSON: ${{ inputs.douban_json != '' }}
+          M_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re, sys
+          sys.path.insert(0, "tools")
+          from add_movie import fetch_movie_bundle, render_v121_card, _series_keeps_english_aka
+          from poster_utils import download_and_convert_poster, generate_site_poster_variants
+          from sync_movie_archive import DATA_JS, MANIFEST, MOVIE_INDEX, SITE_INDEX, POSTERS_DIR, load_existing_data_js, update_count_in_file
+
+          title = os.environ["M_TITLE"].strip()
+          dry_run = os.environ["M_DRY_RUN"].lower() == "true"
+          json_path = pathlib.Path("/tmp/movie_input.json") if os.environ["M_HAS_JSON"].lower() == "true" else None
+
+          existing = load_existing_data_js()
+          movies = existing["movies"]
+          if any(m["title"] == title for m in movies):
+              raise SystemExit(f"《{title}》已存在于网站片单中，中止重复添加。")
+
+          bundle = fetch_movie_bundle(
+              title,
+              douban_id=os.environ["M_DOUBAN_ID"].strip(),
+              imdb_id=os.environ["M_IMDB_ID"].strip(),
+              rt_slug=os.environ["M_RT_SLUG"].strip(),
+              douban_json_path=json_path,
+          )
+          if bundle["imdb_id"] and any(m.get("imdbId") == bundle["imdb_id"] for m in movies):
+              raise SystemExit(f"IMDb {bundle['imdb_id']} 已存在于网站片单中，中止重复添加。")
+
+          keep_en = _series_keeps_english_aka(bundle["title"], movies)
+          card_html = render_v121_card(bundle, keep_english_aka=keep_en)
+          print("=== GENERATED OBSIDIAN v1.2.1 CARD ===")
+          print(card_html)
+          print("========================================")
+
+          if dry_run:
+              print("[dry-run] 校验与建卡完成，未修改仓库文件。")
+              raise SystemExit(0)
+
+          max_num = max(
+              (int(re.search(r"p(\d+)\.jpg$", m["poster"]).group(1)) for m in movies if re.search(r"p(\d+)\.jpg$", m.get("poster", ""))),
+              default=0,
+          )
+          pid = f"p{max_num + 1:03d}"
+          purl = bundle.get("poster_url")
+          if not purl:
+              raise SystemExit("未获取到海报 URL，请在 douban_json 中提供 poster_url 后重试。")
+
+          tmp_jpg = pathlib.Path(f"/tmp/{pid}.jpg")
+          download_and_convert_poster(purl, tmp_jpg)
+          pmeta = generate_site_poster_variants(tmp_jpg, POSTERS_DIR, pid)
+
+          fields = bundle["fields"]
+          rt_str = fields.get("片长", "")
+          m_rt = re.search(r"(\d+)\s*分钟", rt_str)
+          entry = {
+              "title": bundle["title"],
+              "poster": pmeta["poster"],
+              "director": fields.get("导演", ""),
+              "writer": fields.get("编剧", ""),
+              "cast": fields.get("主演", ""),
+              "genre": fields.get("类型", ""),
+              "country": fields.get("制片国家/地区", ""),
+              "language": fields.get("语言", ""),
+              "releaseDate": bundle["release_iso"],
+              "releaseDateRaw": fields.get("上映日期", ""),
+              "dateNote": "",
+              "year": int(bundle["release_iso"][:4]) if bundle["release_iso"] else 0,
+              "runtime": rt_str,
+              "runtimeMin": int(m_rt.group(1)) if m_rt else 0,
+              "aka": fields.get("又名", ""),
+              "imdbId": bundle["imdb_id"],
+              "douban": {"score": bundle["douban_score"], "count": float(bundle["douban_count"]) if bundle["douban_count"] else None},
+              "imdb": {"score": bundle["imdb_score"], "count": float(bundle["imdb_count"]) if bundle["imdb_count"] else None},
+              "rt": bundle["rt"],
+              "thumb": pmeta["thumb"],
+              "thumbW": pmeta["thumbW"],
+              "thumbH": pmeta["thumbH"],
+          }
+
+          old_count = len(movies)
+          # 按最早上映日期升序插入
+          pos = len(movies)
+          for i, m in enumerate(movies):
+              if m.get("releaseDate") and entry["releaseDate"] and entry["releaseDate"] < m["releaseDate"]:
+                  pos = i
+                  break
+          movies.insert(pos, entry)
+
+          payload = {"count": len(movies), "generatedAt": __import__("datetime").date.today().isoformat(), "movies": movies}
+          DATA_JS.write_text(
+              "// 由 GitHub Actions / tools/sync_movie_archive.py 自动生成，请勿手改。\n"
+              + "window.MOVIE_UNIVERSE = "
+              + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+              + ";\n",
+              encoding="utf-8",
+          )
+          years = [m["year"] for m in movies if m.get("year")]
+          for p in (MANIFEST, MOVIE_INDEX, SITE_INDEX):
+              update_count_in_file(p, old_count, len(movies), min(years), max(years))
+          print(f"Updated website archive: {old_count} -> {len(movies)} ({pid})")
+          PY
+
+      - name: Commit & push changes
+        if: ${{ !inputs.dry_run }}
+        env:
+          M_TITLE: ${{ inputs.title }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add index.html movie/index.html movie/manifest.webmanifest movie/assets/js/data.js movie/assets/posters/
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "feat(movie): add ${M_TITLE} via workflow"
+          git push

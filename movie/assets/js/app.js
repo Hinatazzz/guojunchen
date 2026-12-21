@@ -751,6 +751,8 @@
       '豆瓣搜索<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';
     links += '<button class="link-out" type="button" data-copy-link>' +
       '复制链接<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button>';
+    links += '<button class="link-out" type="button" data-random-next title="随机换一部">' +
+      '换一部<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 4l3 3-3 3M18 14l3 3-3 3M3 7h4a4 4 0 0 1 3.3 1.8l3.4 5.4A4 4 0 0 0 17 16h4M3 17h4a4 4 0 0 0 3.3-1.8l.5-.8M21 7h-4a4 4 0 0 0-3.3 1.8l-.5.8"/></svg></button>';
 
     // 计算片单内相似影片（同导演 +4，同类型 +2，同主演 +2，同地区 +1）
     var related = MOVIES.filter(function (o) { return o._i !== m._i; }).map(function (o) {
@@ -871,6 +873,16 @@
       var relBtn = e.target.closest('[data-open-idx]');
       if (relBtn) {
         openDetail(Number(relBtn.getAttribute('data-open-idx')));
+        return;
+      }
+
+      var randBtn = e.target.closest('[data-random-next]');
+      if (randBtn) {
+        var pool = filtered.length > 1 ? filtered : MOVIES;
+        var candidates = pool.filter(function (o) { return o._i !== currentIdx; });
+        var pick = (candidates.length ? candidates : pool)[Math.floor(Math.random() * (candidates.length ? candidates.length : pool.length))];
+        navList = pool.map(function (o) { return o._i; });
+        openDetail(pick._i);
         return;
       }
 

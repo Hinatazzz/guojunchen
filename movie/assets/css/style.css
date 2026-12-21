@@ -728,13 +728,52 @@ html[data-theme="dark"] .hero h1::after {
 .load-more-wrap { display: flex; justify-content: center; margin-top: 32px; }
 
 /* ---------- 6. 时间线 ---------- */
+.timeline-controls {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 26px;
+}
 .timeline-rail {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  padding-bottom: 10px;
-  margin-bottom: 26px;
+  padding-bottom: 4px;
   scrollbar-width: none;
+  min-width: 0;
+}
+.view-switch {
+  flex: 0 0 auto;
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+}
+.view-btn {
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: .06em;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease;
+}
+.view-btn:hover { color: var(--text); }
+.view-btn.is-active {
+  background: linear-gradient(135deg, var(--accent-deep), var(--accent));
+  color: #fff;
+  box-shadow: 0 0 12px rgba(185, 103, 255, .35);
+}
+@media (max-width: 640px) {
+  .timeline-controls { flex-direction: column; align-items: stretch; margin-bottom: 20px; }
+  .view-switch { align-self: flex-start; }
+  .timeline-rail { margin-bottom: 0; }
 }
 .timeline-rail::-webkit-scrollbar { display: none; }
 .rail-btn {
@@ -849,6 +888,7 @@ html[data-theme="dark"] .hero h1::after {
 .tl-f-poster {
   flex: 0 0 104px;
   width: 104px;
+  aspect-ratio: 2 / 3;
   align-self: start;
 }
 .tl-f-body {

@@ -363,6 +363,11 @@
   }
 
   var timelineDecade = 'all';
+  var timelineView = 'feature'; // 默认使用 2017 年同款赛博横向展板卡
+  try {
+    var savedTlView = localStorage.getItem('movie-tl-view');
+    if (savedTlView === 'feature' || savedTlView === 'poster') timelineView = savedTlView;
+  } catch (e) {}
 
   function featureCardHTML(m) {
     var db = m.douban.score ? '<span class="tl-f-score"><b>豆瓣</b> ' + m.douban.score.toFixed(1) + '</span>' : '';
@@ -454,7 +459,7 @@
       var note = items.length > 1
         ? items.length + ' 部 · ' + items.map(function (m) { return m.title; }).slice(0, 3).join('、') + (items.length > 3 ? ' 等' : '')
         : '1 部 · ' + items[0].title;
-      var isFeature = items.length <= 2;
+      var isFeature = timelineView === 'feature' || items.length <= 2;
       var bodyHTML = isFeature
         ? '<div class="tl-features' + (items.length === 1 ? ' is-single' : '') + '">' + items.map(featureCardHTML).join('') + '</div>'
         : '<div class="tl-items">' + items.map(cardHTML).join('') + '</div>';
@@ -477,6 +482,11 @@
         btn.scrollIntoView({ behavior: scrollBehavior(), inline: 'center', block: 'nearest' });
       }
     });
+    $$('[data-tl-view]').forEach(function (btn) {
+      var on = btn.getAttribute('data-tl-view') === timelineView;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     $('#timelineList').addEventListener('click', function (e) {
       var card = e.target.closest('.movie-card');
       if (card) {
@@ -485,6 +495,19 @@
         });
         openDetail(Number(card.getAttribute('data-idx')));
       }
+    });
+    $$('[data-tl-view]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        timelineView = btn.getAttribute('data-tl-view');
+        try { localStorage.setItem('movie-tl-view', timelineView); } catch (e) {}
+        $$('[data-tl-view]').forEach(function (b) {
+          var on = b === btn;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        renderTimeline();
+        showToast(timelineView === 'feature' ? '时间线：展板视图' : '时间线：海报视图');
+      });
     });
   }
 

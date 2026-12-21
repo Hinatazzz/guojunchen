@@ -39,9 +39,9 @@
     }
   } catch (e) {}
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=cyber4">
+<link rel="stylesheet" href="assets/css/style.css?v=cyber5">
 <script defer src="assets/js/data.js?v=102"></script>
-<script defer src="assets/js/app.js?v=cyber3"></script>
+<script defer src="assets/js/app.js?v=cyber5"></script>
 </head>
 <body>
 
@@ -191,7 +191,13 @@
       <p class="section-note">从 1988 年的西西里小镇，到 2026 年的潮汕老屋。</p>
     </header>
 
-    <div class="timeline-rail" id="timelineRail" role="tablist" aria-label="年代"></div>
+    <div class="timeline-controls">
+      <div class="timeline-rail" id="timelineRail" role="tablist" aria-label="年代"></div>
+      <div class="view-switch" role="group" aria-label="时间线卡片视图">
+        <button class="view-btn is-active" type="button" data-tl-view="feature" aria-pressed="true">展板</button>
+        <button class="view-btn" type="button" data-tl-view="poster" aria-pressed="false">海报</button>
+      </div>
+    </div>
     <div class="timeline" id="timelineList"></div>
   </div>
 </section>

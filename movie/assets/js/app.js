@@ -364,6 +364,68 @@
 
   var timelineDecade = 'all';
 
+  function featureCardHTML(m) {
+    var db = m.douban.score ? '<span class="tl-f-score"><b>豆瓣</b> ' + m.douban.score.toFixed(1) + '</span>' : '';
+    var im = m.imdb.score ? '<span class="tl-f-score"><b>IMDb</b> ' + m.imdb.score.toFixed(1) + '</span>' : '';
+    var rt = m.rt != null ? '<span class="tl-f-score"><b>烂番茄</b> ' + m.rt + '%</span>' : '';
+    var tags = m._genres.slice(0, 4).map(function (g) {
+      return '<span class="tl-f-tag">' + esc(g) + '</span>';
+    }).join('');
+    return (
+      '<button class="movie-card tl-feature" type="button" data-idx="' + m._i + '" aria-label="' + esc(m.title) + '，' + m.year + ' 年，豆瓣 ' + (m.douban.score || '暂无') + ' 分">' +
+        '<div class="poster tl-f-poster">' +
+          pictureHTML(m.thumb, 'alt="' + esc(m.title) + ' 海报" loading="lazy" decoding="async" width="' + (m.thumbW || 240) + '" height="' + (m.thumbH || 360) + '"') +
+        '</div>' +
+        '<div class="tl-f-body">' +
+          '<div class="tl-f-kicker">' + esc(m.releaseDateRaw || String(m.year)) + (m.country ? ' · ' + esc(m._countries.join(' / ')) : '') + '</div>' +
+          '<div class="tl-f-title">' + esc(m.title) + '</div>' +
+          '<div class="tl-f-meta">' + esc(m._directors.join(' / ')) + (m.runtime ? ' · ' + esc(m.runtime.split('/')[0].trim()) : '') + '</div>' +
+          (tags ? '<div class="tl-f-tags">' + tags + '</div>' : '') +
+          '<div class="tl-f-scores">' + db + im + rt + '</div>' +
+        '</div>' +
+      '</button>'
+    );
+  }
+
+  function groupTimeline(list) {
+    var byYear = {};
+    list.forEach(function (m) {
+      (byYear[m.year] = byYear[m.year] || []).push(m);
+    });
+    var years = Object.keys(byYear).map(Number).sort(function (a, b) { return a - b; });
+    var groups = [];
+    var buf = null;
+
+    function eraOf(y) {
+      if (y < 2000) return 1990; // 1980s 与 1990s 合并为早期经典区间
+      return Math.floor(y / 10) * 10;
+    }
+    function flush() {
+      if (buf) { groups.push(buf); buf = null; }
+    }
+
+    years.forEach(function (y) {
+      var items = byYear[y];
+      var isDense = items.length >= 4;
+      if (isDense) {
+        flush();
+        groups.push({ start: y, end: y, items: items });
+        return;
+      }
+      if (buf && (eraOf(y) !== eraOf(buf.start) || buf.items.length + items.length > 8)) {
+        flush();
+      }
+      if (!buf) {
+        buf = { start: y, end: y, items: items.slice() };
+      } else {
+        buf.end = y;
+        buf.items = buf.items.concat(items);
+      }
+    });
+    flush();
+    return groups;
+  }
+
   function renderTimeline() {
     var rail = $('#timelineRail');
     var box = $('#timelineList');
@@ -381,21 +443,25 @@
       return timelineDecade === 'all' || m._decade === Number(timelineDecade);
     }).sort(function (a, b) { return a.releaseDate.localeCompare(b.releaseDate); });
 
-    var byYear = {};
-    list.forEach(function (m) {
-      (byYear[m.year] = byYear[m.year] || []).push(m);
-    });
-    var years = Object.keys(byYear).map(Number).sort(function (a, b) { return a - b; });
+    var groups = groupTimeline(list);
 
-    box.innerHTML = years.map(function (y) {
-      var items = byYear[y];
+    box.innerHTML = groups.map(function (g) {
+      var items = g.items;
+      var isRange = g.start !== g.end;
+      var label = isRange
+        ? '<span>' + g.start + '</span><span class="tl-dash">—</span><span>' + g.end + '</span>'
+        : String(g.start);
       var note = items.length > 1
         ? items.length + ' 部 · ' + items.map(function (m) { return m.title; }).slice(0, 3).join('、') + (items.length > 3 ? ' 等' : '')
-        : items[0].title;
-      return '<div class="tl-year">' +
-        '<div class="tl-year-label">' + y + '</div>' +
+        : '1 部 · ' + items[0].title;
+      var isFeature = items.length <= 2;
+      var bodyHTML = isFeature
+        ? '<div class="tl-features' + (items.length === 1 ? ' is-single' : '') + '">' + items.map(featureCardHTML).join('') + '</div>'
+        : '<div class="tl-items">' + items.map(cardHTML).join('') + '</div>';
+      return '<div class="tl-year' + (isRange ? ' is-range' : '') + '">' +
+        '<div class="tl-year-label">' + label + '</div>' +
         '<p class="tl-year-note">' + esc(note) + '</p>' +
-        '<div class="tl-items">' + items.map(cardHTML).join('') + '</div>' +
+        bodyHTML +
       '</div>';
     }).join('');
   }

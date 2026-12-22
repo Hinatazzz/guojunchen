@@ -136,6 +136,7 @@ jobs:
               "runtimeMin": int(m_rt.group(1)) if m_rt else 0,
               "aka": fields.get("又名", ""),
               "imdbId": bundle["imdb_id"],
+              "doubanId": bundle.get("douban_id", ""),
               "douban": {"score": bundle["douban_score"], "count": float(bundle["douban_count"]) if bundle["douban_count"] else None},
               "imdb": {"score": bundle["imdb_score"], "count": float(bundle["imdb_count"]) if bundle["imdb_count"] else None},
               "rt": bundle["rt"],

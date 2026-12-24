@@ -51,6 +51,25 @@
     return '<picture><source srcset="' + esc(webpPath(path)) + '" type="image/webp">' +
       '<img src="' + esc(path) + '" ' + attrs + '></picture>';
   }
+  // 统一片长格式：去除数字与「分钟」间不一致的空格（如 "157 分钟" -> "157分钟"）
+  function cleanRuntime(str) {
+    return String(str || '')
+      .replace(/(\d+)\s+分钟/g, '$1分钟')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+  // 清洗豆瓣简介残留的中文汉字间误插空格（保留英文词间空格与「饰/配音」前分隔空格）
+  function cleanSummaryText(str) {
+    var s = String(str || '');
+    var prev;
+    do {
+      prev = s;
+      s = s.replace(/([\u4e00-\u9fa5])[ \t\u3000]+(?!(?:饰|配音)[）)])([\u4e00-\u9fa5])/g, '$1$2');
+    } while (s !== prev);
+    s = s.replace(/([\u4e00-\u9fa5])[ \t\u3000]+([，。！？；：、）】》」』“”])/g, '$1$2');
+    s = s.replace(/([（【《「『“])[ \t\u3000]+([\u4e00-\u9fa5])/g, '$1$2');
+    return s;
+  }
 
   /* ---------- 2. 数据预处理 ---------- */
   MOVIES.forEach(function (m, i) {
@@ -94,11 +113,15 @@
       }).join('');
     }
 
-    // 底部滚动条：全部影片按时间顺序，复制一份实现无缝循环。
-    // 缩略图已 WebP 化且低优先级懒加载，全量展示开销可控。
+    // 底部跑马灯：精选 24 部高分影片按上映年份排布并复制一份循环（48 张图替代 204 张，大幅减负 DOM）
     var strip = $('#stripTrack');
     if (strip) {
-      var html = MOVIES.map(function (m) {
+      var stripPool = MOVIES.slice().sort(function (a, b) {
+        return (b.douban.score || 0) - (a.douban.score || 0) || (b.douban.count || 0) - (a.douban.count || 0);
+      }).slice(0, 24).sort(function (a, b) {
+        return a.releaseDate.localeCompare(b.releaseDate);
+      });
+      var html = stripPool.map(function (m) {
         return pictureHTML(m.thumb,
           'alt="" loading="lazy" decoding="async" fetchpriority="low" width="' +
           (m.thumbW || 240) + '" height="' + (m.thumbH || 360) + '"');
@@ -131,12 +154,12 @@
     if (!host) return;
     ambientMounted = true;
 
-    // 精选豆瓣高分经典片单：前 24 部供中央双巨幕大海报错峰轮播，前 36 部供左右双翼慢流
+    // 精选豆瓣高分经典片单：前 24 部供中央双巨幕大海报错峰轮播，左右双翼精简至 24 部（4 列 × 6 部）
     var sorted = MOVIES.slice().sort(function (a, b) {
       return (b.douban.score || 0) - (a.douban.score || 0);
     });
     var heroPool = sorted.slice(0, 24);
-    var wingPool = sorted.slice(0, 36);
+    var wingPool = sorted.slice(0, 24);
 
     var cols = [[], [], [], []];
     for (var i = 0; i < wingPool.length; i++) {
@@ -197,7 +220,9 @@
       var nextSlot = 1 - prevSlot;
       var el = slides[nextSlot];
       var prev = slides[prevSlot];
-      el.innerHTML = pictureHTML(movie.poster, 'alt="" decoding="async" fetchpriority="low"');
+      el.innerHTML = pictureHTML(movie.poster,
+        'alt="" decoding="async" fetchpriority="low" width="' +
+        ((movie.thumbW || 240) * 2) + '" height="' + ((movie.thumbH || 360) * 2) + '"');
       el.classList.remove('is-active');
       void el.offsetWidth;
       el.classList.add('is-active');
@@ -236,8 +261,28 @@
     person: null,
     page: 1
   };
-  var PAGE_SIZE = 24;
+  var lastGridCols = 0;
   var filtered = [];
+
+  function getGridCols() {
+    var grid = $('#grid');
+    if (grid && window.getComputedStyle) {
+      var tpl = window.getComputedStyle(grid).gridTemplateColumns || '';
+      var tracks = tpl.trim().split(/\s+/).filter(function (t) {
+        return t && t !== 'none' && !isNaN(parseFloat(t));
+      });
+      if (tracks.length > 0) return tracks.length;
+    }
+    if (isNarrow()) return 2;
+    var w = grid ? grid.clientWidth : Math.min(window.innerWidth * 0.92, 1720);
+    return Math.max(2, Math.floor((w + 18) / 204));
+  }
+  function getPageSize() {
+    var cols = getGridCols();
+    lastGridCols = cols;
+    // 取 >= 24 的最小整倍数（2/3/4/6/8列→24部，5列→25部，7列→28部），确保末尾行满排无缺口
+    return Math.ceil(24 / cols) * cols;
+  }
 
   function fillSelect(sel, items, allLabel) {
     var html = '<option value="all">' + allLabel + '</option>';
@@ -289,7 +334,7 @@
     return (
       '<button class="movie-card" type="button" data-idx="' + m._i + '" aria-label="' + esc(m.title) + '，' + m.year + ' 年，豆瓣 ' + (m.douban.score || '暂无') + ' 分">' +
         '<div class="poster">' +
-          pictureHTML(m.thumb, 'alt="' + esc(m.title) + ' 海报" loading="lazy" decoding="async" width="' + (m.thumbW || 240) + '" height="' + (m.thumbH || 360) + '"') +
+          pictureHTML(m.thumb, 'alt="《' + esc(m.title) + '》电影海报" loading="lazy" decoding="async" width="' + (m.thumbW || 240) + '" height="' + (m.thumbH || 360) + '"') +
           (score ? '<span class="poster-badge">' + score + '</span>' : '') +
           '<span class="poster-year">' + m.year + '</span>' +
         '</div>' +
@@ -316,12 +361,17 @@
     }
     empty.hidden = true;
 
-    var shown = Math.min(state.page * PAGE_SIZE, filtered.length);
+    var pageSize = getPageSize();
+    var shown = Math.min(state.page * pageSize, filtered.length);
+    var remaining = filtered.length - shown;
     grid.innerHTML = filtered.slice(0, shown).map(cardHTML).join('');
-    more.hidden = shown >= filtered.length;
+    more.hidden = remaining <= 0;
+    if (remaining > 0) {
+      more.textContent = '加载更多（剩余 ' + remaining + ' 部）';
+    }
 
     count.textContent = '共 ' + filtered.length + ' 部' +
-      (shown < filtered.length ? '，显示前 ' + shown + ' 部' : '');
+      (remaining > 0 ? '，显示前 ' + shown + ' 部' : '');
   }
 
   function renderChips() {
@@ -451,6 +501,14 @@
       renderGrid();
     });
 
+    window.addEventListener('resize', debounce(function () {
+      if (!filtered.length) return;
+      var cols = getGridCols();
+      if (cols !== lastGridCols && state.page * Math.ceil(24 / cols) * cols < filtered.length + cols) {
+        renderGrid();
+      }
+    }, 200), { passive: true });
+
     $('#grid').addEventListener('click', function (e) {
       var card = e.target.closest('.movie-card');
       if (card) {
@@ -509,12 +567,12 @@
     return (
       '<button class="movie-card tl-feature" type="button" data-idx="' + m._i + '" aria-label="' + esc(m.title) + '，' + m.year + ' 年，豆瓣 ' + (m.douban.score || '暂无') + ' 分">' +
         '<div class="poster tl-f-poster">' +
-          pictureHTML(m.thumb, 'alt="' + esc(m.title) + ' 海报" loading="lazy" decoding="async" width="' + (m.thumbW || 240) + '" height="' + (m.thumbH || 360) + '"') +
+          pictureHTML(m.thumb, 'alt="《' + esc(m.title) + '》电影海报" loading="lazy" decoding="async" width="' + (m.thumbW || 240) + '" height="' + (m.thumbH || 360) + '"') +
         '</div>' +
         '<div class="tl-f-body">' +
           '<div class="tl-f-kicker">' + esc(m.releaseDateRaw || String(m.year)) + (m.country ? ' · ' + esc(m._countries.join(' / ')) : '') + '</div>' +
           '<div class="tl-f-title">' + esc(m.title) + '</div>' +
-          '<div class="tl-f-meta">' + esc(m._directors.join(' / ')) + (m.runtime ? ' · ' + esc(m.runtime.split('/')[0].trim()) : '') + '</div>' +
+          '<div class="tl-f-meta">' + esc(m._directors.join(' / ')) + (m.runtime ? ' · ' + esc(cleanRuntime(m.runtime.split('/')[0])) : '') + '</div>' +
           (tags ? '<div class="tl-f-tags">' + tags + '</div>' : '') +
           '<div class="tl-f-scores">' + db + im + rt + '</div>' +
         '</div>' +
@@ -561,6 +619,80 @@
     return groups;
   }
 
+  var timelineGroups = [];
+  var timelineRenderedCount = 0;
+  var timelineIO = null;
+  var TIMELINE_BATCH = 2;
+
+  function tlGroupHTML(g) {
+    var items = g.items;
+    var isRange = g.start !== g.end;
+    var label = isRange
+      ? '<span>' + g.start + '</span><span class="tl-dash">—</span><span>' + g.end + '</span>'
+      : String(g.start);
+    var note = items.length + ' 部';
+    var isFeature = timelineView === 'feature' || items.length <= 2;
+    var bodyHTML = isFeature
+      ? '<div class="tl-features' + (items.length === 1 ? ' is-single' : '') + '">' + items.map(featureCardHTML).join('') + '</div>'
+      : '<div class="tl-items">' + items.map(cardHTML).join('') + '</div>';
+    return '<div class="tl-year' + (isRange ? ' is-range' : '') + '">' +
+      '<div class="tl-year-label">' + label + '</div>' +
+      '<p class="tl-year-note">' + esc(note) + '</p>' +
+      bodyHTML +
+    '</div>';
+  }
+
+  function disconnectTimelineIO() {
+    if (timelineIO) {
+      timelineIO.disconnect();
+      timelineIO = null;
+    }
+  }
+
+  function syncTimelineMore() {
+    var box = $('#timelineList');
+    var oldWrap = $('#timelineMoreWrap');
+    if (oldWrap) oldWrap.remove();
+    disconnectTimelineIO();
+
+    var remainGroups = timelineGroups.length - timelineRenderedCount;
+    if (remainGroups <= 0) return;
+
+    var remainMovies = 0;
+    for (var i = timelineRenderedCount; i < timelineGroups.length; i++) {
+      remainMovies += timelineGroups[i].items.length;
+    }
+    var wrap = document.createElement('div');
+    wrap.className = 'timeline-more-wrap';
+    wrap.id = 'timelineMoreWrap';
+    wrap.innerHTML = '<button class="btn btn-ghost" type="button" data-tl-more>继续展开后续年份（剩余 ' +
+      remainMovies + ' 部）</button>';
+    box.appendChild(wrap);
+
+    if ('IntersectionObserver' in window) {
+      timelineIO = new IntersectionObserver(function (entries) {
+        if (entries[0] && entries[0].isIntersecting) {
+          appendTimelineBatch();
+        }
+      }, { rootMargin: '260px 0px' });
+      timelineIO.observe(wrap);
+    }
+  }
+
+  function appendTimelineBatch() {
+    var box = $('#timelineList');
+    if (!box || timelineRenderedCount >= timelineGroups.length) return;
+    var oldWrap = $('#timelineMoreWrap');
+    if (oldWrap) oldWrap.remove();
+    disconnectTimelineIO();
+
+    var nextEnd = Math.min(timelineRenderedCount + TIMELINE_BATCH, timelineGroups.length);
+    var chunk = timelineGroups.slice(timelineRenderedCount, nextEnd).map(tlGroupHTML).join('');
+    box.insertAdjacentHTML('beforeend', chunk);
+    timelineRenderedCount = nextEnd;
+    syncTimelineMore();
+  }
+
   function renderTimeline() {
     var rail = $('#timelineRail');
     var box = $('#timelineList');
@@ -578,25 +710,16 @@
       return timelineDecade === 'all' || m._decade === Number(timelineDecade);
     }).sort(function (a, b) { return a.releaseDate.localeCompare(b.releaseDate); });
 
-    var groups = groupTimeline(list);
+    timelineGroups = groupTimeline(list);
+    disconnectTimelineIO();
 
-    box.innerHTML = groups.map(function (g) {
-      var items = g.items;
-      var isRange = g.start !== g.end;
-      var label = isRange
-        ? '<span>' + g.start + '</span><span class="tl-dash">—</span><span>' + g.end + '</span>'
-        : String(g.start);
-      var note = items.length + ' 部';
-      var isFeature = timelineView === 'feature' || items.length <= 2;
-      var bodyHTML = isFeature
-        ? '<div class="tl-features' + (items.length === 1 ? ' is-single' : '') + '">' + items.map(featureCardHTML).join('') + '</div>'
-        : '<div class="tl-items">' + items.map(cardHTML).join('') + '</div>';
-      return '<div class="tl-year' + (isRange ? ' is-range' : '') + '">' +
-        '<div class="tl-year-label">' + label + '</div>' +
-        '<p class="tl-year-note">' + esc(note) + '</p>' +
-        bodyHTML +
-      '</div>';
-    }).join('');
+    // 「全部」模式下按年代分段懒挂载（先挂载前 2 组，后续随滚动或点击无缝展开）；单年代则全量渲染
+    var initCount = timelineDecade === 'all'
+      ? Math.min(TIMELINE_BATCH, timelineGroups.length)
+      : timelineGroups.length;
+    box.innerHTML = timelineGroups.slice(0, initCount).map(tlGroupHTML).join('');
+    timelineRenderedCount = initCount;
+    syncTimelineMore();
   }
 
   function bindTimeline() {
@@ -616,6 +739,10 @@
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     $('#timelineList').addEventListener('click', function (e) {
+      if (e.target.closest('[data-tl-more]')) {
+        appendTimelineBatch();
+        return;
+      }
       var card = e.target.closest('.movie-card');
       if (card) {
         navList = $$('.movie-card', $('#timelineList')).map(function (c) {
@@ -662,7 +789,7 @@
     var box = $('#peopleGrid');
     box.innerHTML = list.map(function (p) {
       var thumbs = p.works.slice(0, 5).map(function (m) {
-        return pictureHTML(m.thumb, 'alt="" loading="lazy" decoding="async" fetchpriority="low" width="46" height="69"');
+        return pictureHTML(m.thumb, 'alt="《' + esc(m.title) + '》电影海报" loading="lazy" decoding="async" fetchpriority="low" width="46" height="69"');
       }).join('');
       return '<button class="person" type="button" data-name="' + esc(p.name) + '" data-type="' + peopleTab + '">' +
         '<div class="person-head">' +
@@ -782,7 +909,7 @@
     $('#ranking').innerHTML = list.map(function (m, i) {
       return '<li class="rank-item" data-idx="' + m._i + '" tabindex="0" role="button">' +
         '<span class="rank-num">' + (i + 1) + '</span>' +
-        pictureHTML(m.thumb, 'alt="" loading="lazy" decoding="async" fetchpriority="low" width="44" height="66"') +
+        pictureHTML(m.thumb, 'alt="《' + esc(m.title) + '》电影海报" loading="lazy" decoding="async" fetchpriority="low" width="44" height="66"') +
         '<span class="rank-info">' +
           '<span class="rank-title-row">' +
             '<span class="rank-title">' + esc(m.title) + '</span>' +
@@ -851,9 +978,29 @@
   var drawer = $('#archiveDrawer');
   var drawerBody = $('#drawerBody');
   var lastDrawerFocus = null;
+  var activeScrollSection = '';
+  var activeDrawerTab = '';
+
+  function syncNavHighlight() {
+    var navLinks = $$('#siteNav a');
+    navLinks.forEach(function (a) {
+      var navId = a.getAttribute('data-nav');
+      var drId = a.getAttribute('data-open-drawer');
+      if (activeDrawerTab) {
+        var matchDrawer = (activeDrawerTab === 'people' && drId === 'people') ||
+          ((activeDrawerTab === 'insight' || activeDrawerTab === 'ranking') && drId === 'insight');
+        a.classList.toggle('is-active', matchDrawer);
+      } else if (navId) {
+        a.classList.toggle('is-active', navId === activeScrollSection);
+      } else if (drId) {
+        a.classList.remove('is-active');
+      }
+    });
+  }
 
   function switchDrawerTab(tabName) {
     if (!drawer) return;
+    activeDrawerTab = tabName;
     if (tabName === 'people') renderDeferred('people');
     if (tabName === 'insight' || tabName === 'ranking') renderDeferred('insight');
 
@@ -866,6 +1013,7 @@
       pane.hidden = pane.getAttribute('data-drawer-pane') !== tabName;
     });
     if (drawerBody) drawerBody.scrollTop = 0;
+    syncNavHighlight();
   }
 
   function openDrawer(tabName) {
@@ -881,6 +1029,8 @@
   function closeDrawer(keepLocked) {
     if (!drawer || drawer.hidden) return;
     drawer.hidden = true;
+    activeDrawerTab = '';
+    syncNavHighlight();
     if (!keepLocked && (!modal || modal.hidden)) {
       document.body.classList.remove('is-locked');
     }
@@ -967,7 +1117,8 @@
 
   function summaryInnerHTML(text) {
     if (!text) return '';
-    var paras = String(text).split(/\n+/).map(function (p) { return p.trim(); }).filter(Boolean);
+    var cleaned = cleanSummaryText(text);
+    var paras = cleaned.split(/\n+/).map(function (p) { return p.trim(); }).filter(Boolean);
     if (!paras.length) return '';
     return '<section class="detail-summary" aria-label="剧情简介">' +
       '<div class="detail-summary-head"><span class="detail-summary-label">剧情简介</span></div>' +
@@ -975,6 +1126,13 @@
         paras.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
       '</div>' +
     '</section>';
+  }
+
+  function updateModalScrollHint() {
+    var panel = modal && $('.modal-panel', modal);
+    if (!panel || modal.hidden) return;
+    var hasMore = (panel.scrollHeight - panel.scrollTop - panel.clientHeight) > 16;
+    panel.classList.toggle('has-more-scroll', hasMore);
   }
 
   function checkSummaryClamp(slot) {
@@ -1006,13 +1164,14 @@
     } else {
       slot.innerHTML = '';
     }
+    window.requestAnimationFrame(updateModalScrollHint);
   }
 
   function openLightbox(m) {
     if (!lightbox || !lightboxStage || !m) return;
     lastLbFocus = document.activeElement;
     lightboxStage.innerHTML =
-      pictureHTML(m.poster, 'alt="' + esc(m.title) + ' 原图海报" decoding="async"') +
+      pictureHTML(m.poster, 'alt="《' + esc(m.title) + '》原图电影海报" decoding="async" width="' + ((m.thumbW || 240) * 2) + '" height="' + ((m.thumbH || 360) * 2) + '"') +
       '<figcaption class="lightbox-cap">' + esc(m.title) + ' · ' + m.year + '</figcaption>';
     lightbox.hidden = false;
     var closeBtn = $('.lightbox-close', lightbox);
@@ -1047,7 +1206,7 @@
     if (m.country) specs.push(['地区', '<div class="tag-list">' + m._countries.map(function (n) { return tagFilter(n, '地区'); }).join('') + '</div>', false]);
     if (m.language) specs.push(['语言', esc(m.language), true]);
     if (m.releaseDateRaw) specs.push(['上映', esc(m.releaseDateRaw), true]);
-    if (m.runtime) specs.push(['片长', esc(m.runtime), true]);
+    if (m.runtime) specs.push(['片长', esc(cleanRuntime(m.runtime)), true]);
     if (m.imdbId) specs.push(['IMDb', '<span class="tag">' + esc(m.imdbId) + '</span>', true]);
 
     var links = '';
@@ -1086,7 +1245,7 @@
         '<div class="related-grid">' + related.map(function (x) {
           var rm = x.m;
           return '<button class="related-item" type="button" data-open-idx="' + rm._i + '" title="' + esc(rm.title) + '（' + rm.year + '）">' +
-            pictureHTML(rm.thumb, 'alt="' + esc(rm.title) + '" loading="lazy" decoding="async" width="' + (rm.thumbW || 240) + '" height="' + (rm.thumbH || 360) + '"') +
+            pictureHTML(rm.thumb, 'alt="《' + esc(rm.title) + '》电影海报" loading="lazy" decoding="async" width="' + (rm.thumbW || 240) + '" height="' + (rm.thumbH || 360) + '"') +
             '<span class="related-name">' + esc(rm.title) + '</span>' +
           '</button>';
         }).join('') + '</div>' +
@@ -1100,15 +1259,12 @@
       ? summaryInnerHTML(window.MOVIE_SUMMARIES[m.imdbId]) : '';
 
     return '<div class="detail">' +
-      '<div class="detail-left">' +
-        '<button class="detail-poster" type="button" data-zoom-poster aria-label="查看大图海报：' + esc(m.title) + '" title="点击查看原图海报">' +
-          pictureHTML(m.poster, 'alt="' + esc(m.title) + ' 海报" decoding="async" fetchpriority="high" width="' + ((m.thumbW || 240) * 2) + '" height="' + ((m.thumbH || 360) * 2) + '"') +
-          '<span class="detail-poster-zoom" aria-hidden="true">' +
-            '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5M11 8v6M8 11h6"/></svg>' +
-          '</span>' +
-        '</button>' +
-        '<div class="detail-summary-slot" id="detailSummarySlot" data-imdb="' + esc(m.imdbId || '') + '">' + initSummary + '</div>' +
-      '</div>' +
+      '<button class="detail-poster" type="button" data-zoom-poster aria-label="查看大图海报：' + esc(m.title) + '" title="点击查看原图海报">' +
+        pictureHTML(m.poster, 'alt="《' + esc(m.title) + '》电影海报" decoding="async" fetchpriority="high" width="' + ((m.thumbW || 240) * 2) + '" height="' + ((m.thumbH || 360) * 2) + '"') +
+        '<span class="detail-poster-zoom" aria-hidden="true">' +
+          '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5M11 8v6M8 11h6"/></svg>' +
+        '</span>' +
+      '</button>' +
       '<div class="detail-right">' +
         '<div class="detail-head">' +
           '<p class="detail-kicker">' + m.year + ' · ' + esc(m._countries.join(' / ')) + '</p>' +
@@ -1125,9 +1281,10 @@
             return '<div class="spec-row' + (r[2] ? ' is-meta' : '') + '"><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>';
           }).join('') + '</dl>' +
           '<div class="detail-links">' + links + '</div>' +
-          relatedHTML +
         '</div>' +
       '</div>' +
+      '<div class="detail-summary-slot" id="detailSummarySlot" data-imdb="' + esc(m.imdbId || '') + '">' + initSummary + '</div>' +
+      relatedHTML +
     '</div>';
   }
 
@@ -1156,6 +1313,7 @@
     }
     var panel = $('.modal-panel', modal);
     if (panel) panel.scrollTop = 0;
+    window.requestAnimationFrame(updateModalScrollHint);
     var closeBtn = $('.modal-close', modal);
     if (closeBtn) closeBtn.focus({ preventScroll: true });
 
@@ -1315,6 +1473,10 @@
 
     // 移动端：下拉关闭抽屉 + 左右滑动切换上一部/下一部（自动锁定手势轴，不干扰纵向滚动）
     var panel = $('.modal-panel', modal);
+    if (panel) {
+      panel.addEventListener('scroll', updateModalScrollHint, { passive: true });
+    }
+    window.addEventListener('resize', debounce(updateModalScrollHint, 150), { passive: true });
     var startX = 0, startY = 0, startScroll = 0, dragging = false, lockAxis = '';
 
     panel.addEventListener('touchstart', function (e) {
@@ -1394,8 +1556,16 @@
     var sectionEls = ['library', 'timeline']
       .map(function (id) { return document.getElementById(id); })
       .filter(Boolean);
-    var navLinks = $$('[data-nav]');
     var scrollQueued = false;
+    function calcScrollSection() {
+      // 兜底阈值：视口 32% 处即命中区块（配合下方 IntersectionObserver -25% 0px -65% 0px）
+      var triggerY = Math.max(140, window.innerHeight * 0.32);
+      var current = '';
+      sectionEls.forEach(function (el) {
+        if (el.getBoundingClientRect().top <= triggerY) current = el.id;
+      });
+      return current;
+    }
     function updateScroll() {
       scrollQueued = false;
       var y = window.scrollY || document.documentElement.scrollTop;
@@ -1406,14 +1576,22 @@
       var max = doc.scrollHeight - doc.clientHeight;
       progress.style.transform = 'scaleX(' + (max > 0 ? Math.min(y / max, 1) : 0) + ')';
 
-      // 当前区块高亮
-      var current = '';
-      sectionEls.forEach(function (el) {
-        if (el.getBoundingClientRect().top <= 140) current = el.id;
-      });
-      navLinks.forEach(function (a) {
-        a.classList.toggle('is-active', a.getAttribute('data-nav') === current);
-      });
+      var nextSec = calcScrollSection();
+      if (nextSec !== activeScrollSection) {
+        activeScrollSection = nextSec;
+        syncNavHighlight();
+      }
+    }
+    if ('IntersectionObserver' in window && sectionEls.length) {
+      var spy = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            activeScrollSection = entry.target.id;
+            syncNavHighlight();
+          }
+        });
+      }, { rootMargin: '-25% 0px -65% 0px', threshold: 0 });
+      sectionEls.forEach(function (el) { spy.observe(el); });
     }
     function onScroll() {
       if (scrollQueued) return;
@@ -1449,13 +1627,19 @@
       }
     });
 
-    // 主题（首屏恢复在 index.html 的内联脚本里完成，这里只负责切换）
+    // 主题（首屏恢复在 index.html 的内联脚本里完成，切换时临时禁过渡消除导航栏闪烁）
     var themeBtn = $('#themeBtn');
     themeBtn.addEventListener('click', function () {
-      var now = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-      document.documentElement.setAttribute('data-theme', now);
+      var root = document.documentElement;
+      root.classList.add('theme-switching');
+      var now = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      root.setAttribute('data-theme', now);
       var themeColor = $('#themeColor');
       if (themeColor) themeColor.setAttribute('content', now === 'light' ? '#f3f6fb' : '#05060a');
+      void root.offsetHeight;
+      window.requestAnimationFrame(function () {
+        root.classList.remove('theme-switching');
+      });
       try { localStorage.setItem('movie-theme', now); } catch (err) {}
       showToast(now === 'light' ? '已切换到浅色' : '已切换到深色');
     });

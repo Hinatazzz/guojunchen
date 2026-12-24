@@ -121,6 +121,40 @@
         stat('豆瓣 9 分以上', top9, '部');
     }
   }
+
+  /* ---------- 3.5 左右双翼半透明电影海报氛围幕墙（大屏按需填充） ---------- */
+  var ambientMounted = false;
+  function renderAmbientPosters() {
+    if (ambientMounted || window.innerWidth < 1320) return;
+    var host = $('#ambientPosters');
+    if (!host) return;
+    ambientMounted = true;
+
+    // 按豆瓣评分精选 32 部经典海报，均匀分配至左右双翼共 4 列错落缓动
+    var picks = MOVIES.slice().sort(function (a, b) {
+      return (b.douban.score || 0) - (a.douban.score || 0);
+    }).slice(0, 32);
+
+    var cols = [[], [], [], []];
+    for (var i = 0; i < picks.length; i++) {
+      cols[i % 4].push(picks[i]);
+    }
+
+    function colHTML(items, reverse) {
+      var cards = items.map(function (m) {
+        return pictureHTML(m.thumb,
+          'alt="" loading="lazy" decoding="async" fetchpriority="low" width="' +
+          (m.thumbW || 240) + '" height="' + (m.thumbH || 360) + '"');
+      }).join('');
+      return '<div class="ambient-col' + (reverse ? ' is-reverse' : '') + '">' +
+        '<div class="ambient-track">' + cards + cards + '</div>' +
+      '</div>';
+    }
+
+    host.innerHTML =
+      '<div class="ambient-wing is-left">' + colHTML(cols[0], false) + colHTML(cols[1], true) + '</div>' +
+      '<div class="ambient-wing is-right">' + colHTML(cols[2], true) + colHTML(cols[3], false) + '</div>';
+  }
   function stat(label, value, unit) {
     return '<div><dt>' + label + '</dt><dd><b>' + value + '</b><span>' + unit + '</span></dd></div>';
   }
@@ -1420,6 +1454,14 @@
 
     bindDetail();
     bindGlobal();
+
+    // 空闲时再挂载大屏左右双翼海报氛围墙，不影响首屏加载速度
+    if (window.requestIdleCallback) {
+      window.requestIdleCallback(renderAmbientPosters, { timeout: 800 });
+    } else {
+      setTimeout(renderAmbientPosters, 200);
+    }
+    window.addEventListener('resize', renderAmbientPosters, { passive: true });
 
     // 深链：#film-tt0111161
     var h = location.hash;

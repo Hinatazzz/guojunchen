@@ -12,7 +12,7 @@
 /* ---------- 1. 变量与基础（与主站 guojunchen.com 赛博深黑霓虹风统一） ---------- */
 :root {
   --bg: #05060a;
-  --bg-alt: rgba(9, 13, 24, .68);
+  --bg-alt: rgba(8, 12, 22, .38);
   --surface: rgba(10, 14, 24, .82);
   --surface-2: rgba(16, 22, 38, .92);
   --line: rgba(0, 240, 255, .17);
@@ -32,7 +32,7 @@
   --shadow: 0 18px 50px rgba(0, 0, 0, .68), 0 0 28px rgba(0, 240, 255, .08);
   --radius: 6px;
   --radius-sm: 4px;
-  --wrap: min(1720px, 95vw);
+  --wrap: min(2440px, 96vw);
   --header-h: 64px;
 
   --font-mono: "Plex Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
@@ -169,7 +169,7 @@ svg {
   width: 100%;
   max-width: var(--wrap);
   margin-inline: auto;
-  padding-inline: clamp(16px, 2.6vw, 44px);
+  padding-inline: clamp(16px, 2vw, 40px);
 }
 
 .section { padding-block: clamp(56px, 8vw, 104px); }
@@ -824,11 +824,11 @@ html[data-theme="dark"] .hero h1::after {
 .rail-btn:hover { border-color: var(--line-strong); color: var(--text); }
 .rail-btn.is-active { background: var(--accent-deep); border-color: var(--accent-deep); color: #fff; }
 
-.timeline { position: relative; padding-left: clamp(68px, 9vw, 120px); }
+.timeline { position: relative; padding-left: clamp(64px, 5.2vw, 88px); }
 .timeline::before {
   content: "";
   position: absolute;
-  left: clamp(24px, 3.6vw, 48px);
+  left: clamp(22px, 2.2vw, 34px);
   top: 6px;
   bottom: 6px;
   width: 2px;
@@ -839,11 +839,11 @@ html[data-theme="dark"] .hero h1::after {
 .tl-year:last-child { margin-bottom: 0; }
 .tl-year-label {
   position: absolute;
-  left: calc(-1 * clamp(68px, 9vw, 120px));
+  left: calc(-1 * clamp(64px, 5.2vw, 88px));
   top: 0;
-  width: clamp(68px, 9vw, 120px);
+  width: clamp(64px, 5.2vw, 88px);
   text-align: right;
-  padding-right: clamp(18px, 3vw, 32px);
+  padding-right: clamp(16px, 1.8vw, 24px);
   font-family: var(--font-mono);
   font-size: clamp(16px, 1.8vw, 20px);
   font-weight: 600;
@@ -887,8 +887,8 @@ html[data-theme="dark"] .hero h1::after {
 
 .tl-items {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
-  gap: clamp(14px, 1.4vw, 20px);
+  grid-template-columns: repeat(auto-fill, minmax(182px, 1fr));
+  gap: clamp(14px, 1.3vw, 20px);
 }
 
 /* 孤立单年 / 双部年：赛博横向精选展板卡（彻底消除右侧大片空白） */

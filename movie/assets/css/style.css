@@ -484,19 +484,22 @@ html[data-theme="dark"] .hero h1::after {
 }
 .strip-track {
   display: flex;
+  align-items: center;
   padding: 16px 0;
   width: max-content;
-  animation: marquee 30s linear infinite;
+  animation: marquee 220s linear infinite;
   will-change: transform;
 }
 .strip-track:hover, .strip-track.is-paused { animation-play-state: paused; }
-.strip-track picture { flex: 0 0 auto; margin-right: 12px; }
+.strip-track picture { flex: 0 0 auto; margin-right: 12px; display: block; }
 .strip-track img {
-  width: 104px;
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
+  display: block;
+  height: 156px;
+  width: auto;
+  max-width: none;
+  object-fit: contain;
   border-radius: 7px;
-  opacity: .8;
+  opacity: .86;
   transition: opacity .25s, transform .25s;
 }
 .strip-track img:hover { opacity: 1; transform: translateY(-3px); }
@@ -1684,8 +1687,8 @@ body.is-locked { overflow: hidden; overscroll-behavior: none; }
   .hero-stats > div { padding: 13px 14px; }
   .hero-cta { gap: 10px; }
   .hero-cta .btn { flex: 1 1 100%; min-height: 46px; }
-  .strip-track img { width: 80px; }
-  .strip-track { animation-duration: 24s; }
+  .strip-track img { height: 120px; width: auto; }
+  .strip-track { animation-duration: 180s; }
 
   /* 搜索框吸顶，筛选条横向滑动不占高度 */
   .toolbar {

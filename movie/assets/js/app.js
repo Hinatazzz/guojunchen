@@ -71,6 +71,58 @@
     return s;
   }
 
+  /* ---------- 1.5 零依赖拼音首字母索引器（自动支持现有与未来新增影片） ---------- */
+  var PY_BOUNDARIES = [
+    ['a', '阿'], ['b', '八'], ['c', '嚓'], ['d', '哒'], ['e', '妸'], ['f', '发'],
+    ['g', '旮'], ['h', '哈'], ['j', '讥'], ['k', '咔'], ['l', '垃'], ['m', '妈'],
+    ['n', '拿'], ['o', '噢'], ['p', '妑'], ['q', '七'], ['r', '呥'], ['s', '仨'],
+    ['t', '它'], ['w', '哇'], ['x', '夕'], ['y', '丫'], ['z', '匝']
+  ];
+  var PY_POLY = {
+    '传': 'zc', '朝': 'cz', '重': 'cz', '长': 'cz', '乐': 'ly', '行': 'xh',
+    '藏': 'cz', '弹': 'dt', '阿': 'ae', '还': 'hx', '降': 'jx', '哪': 'n',
+    '吒': 'z', '茜': 'xq', '角': 'jq', '色': 's', '血': 'x', '露': 'l',
+    '调': 'dt', '差': 'c', '省': 'sx', '率': 'ls', '模': 'm', '给': 'g',
+    '秘': 'mb', '奇': 'qj', '厦': 'xs'
+  };
+  var pyCollator = (typeof Intl !== 'undefined' && Intl.Collator)
+    ? new Intl.Collator('zh-Hans-CN-u-co-pinyin')
+    : null;
+
+  function charInitials(ch) {
+    if (PY_POLY[ch]) return PY_POLY[ch];
+    if (!pyCollator) return '';
+    for (var i = PY_BOUNDARIES.length - 1; i >= 0; i--) {
+      if (pyCollator.compare(ch, PY_BOUNDARIES[i][1]) >= 0) {
+        return PY_BOUNDARIES[i][0];
+      }
+    }
+    return '';
+  }
+
+  function toPinyinInitials(str) {
+    var primary = '';
+    var alt = '';
+    var hasAlt = false;
+    var s = String(str || '');
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      if (/[A-Za-z0-9]/.test(ch)) {
+        var lo = ch.toLowerCase();
+        primary += lo;
+        alt += lo;
+      } else if (/[\u4e00-\u9fa5]/.test(ch)) {
+        var init = charInitials(ch);
+        if (init) {
+          primary += init.charAt(0);
+          alt += init.length > 1 ? init.charAt(1) : init.charAt(0);
+          if (init.length > 1) hasAlt = true;
+        }
+      }
+    }
+    return hasAlt ? (primary + ' ' + alt) : primary;
+  }
+
   /* ---------- 2. 数据预处理 ---------- */
   MOVIES.forEach(function (m, i) {
     m._i = i;
@@ -79,7 +131,9 @@
     m._directors = splitList(m.director);
     m._cast = splitList(m.cast);
     m._decade = Math.floor(m.year / 10) * 10;
-    m._search = [m.title, m.aka, m.director, m.cast, m.genre, m.country, m.language]
+    m._pyTitle = toPinyinInitials(m.title);
+    m._pyDir = m._directors.map(toPinyinInitials).join(' ');
+    m._search = [m.title, m._pyTitle, m.aka, m.director, m._pyDir, m.cast, m.genre, m.country, m.language]
       .join(' ').toLowerCase();
   });
 
@@ -540,14 +594,15 @@
     navList = filtered.map(function (m) { return m._i; });
   }
 
-  function cardHTML(m) {
+  function cardHTML(m, isEager) {
     var score = m.douban.score ? '<i>豆</i>' + m.douban.score.toFixed(1) : '';
     var key = movieKey(m);
     var seen = !!seenMap[key];
+    var imgLoadAttr = isEager ? 'fetchpriority="high"' : 'loading="lazy"';
     return (
       '<button class="movie-card" type="button" data-idx="' + m._i + '" aria-label="' + esc(m.title) + '，' + m.year + ' 年，豆瓣 ' + (m.douban.score || '暂无') + ' 分">' +
         '<div class="poster">' +
-          pictureHTML(m.thumb, 'alt="《' + esc(m.title) + '》电影海报" loading="lazy" decoding="async" width="' + (m.thumbW || 240) + '" height="' + (m.thumbH || 360) + '"') +
+          pictureHTML(m.thumb, 'alt="《' + esc(m.title) + '》电影海报" ' + imgLoadAttr + ' decoding="async" width="' + (m.thumbW || 240) + '" height="' + (m.thumbH || 360) + '"') +
           (score ? '<span class="poster-badge">' + score + '</span>' : '') +
           '<span class="card-seen-btn' + (seen ? ' is-seen' : '') + '" role="button" tabindex="0" data-toggle-seen="' + esc(key) + '" data-seen-title="' + esc(m.title) + '" aria-pressed="' + (seen ? 'true' : 'false') + '" aria-label="' + (seen ? '取消看过' : '标记看过') + '《' + esc(m.title) + '》" title="' + (seen ? '已标记看过（点击取消）' : '标记为我看过') + '">✓</span>' +
           '<span class="poster-year">' + m.year + '</span>' +
@@ -578,7 +633,10 @@
     var pageSize = getPageSize();
     var shown = Math.min(state.page * pageSize, filtered.length);
     var remaining = filtered.length - shown;
-    grid.innerHTML = filtered.slice(0, shown).map(cardHTML).join('');
+    // 首屏第一行（前 5 张海报）取消 loading="lazy" 并标 fetchpriority="high" 优化 LCP
+    grid.innerHTML = filtered.slice(0, shown).map(function (m, idx) {
+      return cardHTML(m, idx < 5);
+    }).join('');
     more.hidden = remaining <= 0;
     if (remaining > 0) {
       more.textContent = '加载更多（剩余 ' + remaining + ' 部）';
@@ -727,8 +785,31 @@
           refresh('push');
           return;
         }
+        if (e.target.closest('#tonightBtn')) {
+          openTonightModal();
+          return;
+        }
         if (e.target.closest('#seenShareBtn')) {
           openOverlapShareCard();
+          return;
+        }
+        var expToggle = e.target.closest('#exportToggleBtn');
+        if (expToggle) {
+          var menu = $('#exportMenu');
+          if (menu) {
+            var opening = menu.hidden;
+            menu.hidden = !opening;
+            expToggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+          }
+          return;
+        }
+        var expFmt = e.target.closest('[data-export-fmt]');
+        if (expFmt) {
+          var menu2 = $('#exportMenu');
+          var btn2 = $('#exportToggleBtn');
+          if (menu2) menu2.hidden = true;
+          if (btn2) btn2.setAttribute('aria-expanded', 'false');
+          exportWatchlist(expFmt.getAttribute('data-export-fmt'));
           return;
         }
         var clr = e.target.closest('#seenClearBtn');
@@ -754,6 +835,16 @@
         }
       });
     }
+
+    document.addEventListener('click', function (e) {
+      var wrap = $('#exportWrap');
+      var menu = $('#exportMenu');
+      var toggle = $('#exportToggleBtn');
+      if (wrap && menu && !menu.hidden && !wrap.contains(e.target)) {
+        menu.hidden = true;
+        if (toggle) toggle.setAttribute('aria-expanded', 'false');
+      }
+    });
 
     $('#activeFilters').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-clear]');
@@ -952,7 +1043,7 @@
     var isFeature = timelineView === 'feature' || items.length <= 2;
     var bodyHTML = isFeature
       ? '<div class="tl-features' + (items.length === 1 ? ' is-single' : '') + '">' + items.map(featureCardHTML).join('') + '</div>'
-      : '<div class="tl-items">' + items.map(cardHTML).join('') + '</div>';
+      : '<div class="tl-items">' + items.map(function (m) { return cardHTML(m, false); }).join('') + '</div>';
     return '<div class="tl-year' + (isRange ? ' is-range' : '') + '">' +
       '<div class="tl-year-label">' + label + '</div>' +
       '<p class="tl-year-note">' + esc(note) + '</p>' +
@@ -1559,16 +1650,24 @@
       '生成分享图<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>';
     if (m.imdbId) {
       links += '<a class="link-out" href="https://www.imdb.com/title/' + esc(m.imdbId) + '/" target="_blank" rel="noopener noreferrer">' +
-        'IMDb 条目<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';
+        'IMDb<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';
+      links += '<a class="link-out" href="https://letterboxd.com/imdb/' + esc(m.imdbId) + '/" target="_blank" rel="noopener noreferrer">' +
+        'Letterboxd<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';
     }
     if (m.doubanId) {
       links += '<a class="link-out" href="https://movie.douban.com/subject/' + esc(m.doubanId) + '/" target="_blank" rel="noopener noreferrer">' +
-        '豆瓣条目<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';
+        '豆瓣<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';
     } else {
       links += '<a class="link-out" href="https://search.douban.com/movie/subject_search?search_text=' +
         encodeURIComponent(m.title) + '" target="_blank" rel="noopener noreferrer">' +
         '豆瓣搜索<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';
     }
+    links += '<a class="link-out" href="https://search.bilibili.com/all?keyword=' +
+      encodeURIComponent(m.title + ' 预告片') + '" target="_blank" rel="noopener noreferrer">' +
+      'B站预告<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-14 9V3z"/></svg></a>';
+    links += '<a class="link-out" href="https://www.youtube.com/results?search_query=' +
+      encodeURIComponent(m.title + ' trailer') + '" target="_blank" rel="noopener noreferrer">' +
+      'YouTube 预告<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-14 9V3z"/></svg></a>';
     links += '<button class="link-out" type="button" data-copy-link>' +
       '复制链接<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button>';
     links += '<button class="link-out" type="button" data-random-next title="随机换一部">' +
@@ -1903,6 +2002,228 @@
       }
     });
     panel.addEventListener('touchcancel', resetSwipe);
+  }
+
+  /* ---------- 8.4 待补片单导出（Markdown / CSV）与「今晚看什么」场景抽片器 ---------- */
+  function downloadTextFile(filename, content, mime) {
+    var blob = new Blob([content], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function csvCell(v) {
+    var s = String(v == null ? '' : v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function exportWatchlist(fmt) {
+    var list = MOVIES.filter(function (m) { return !isSeenMovie(m); });
+    if (!list.length) {
+      showToast('全部 102 部都已打卡看过，没有待补影片啦');
+      return;
+    }
+    var today = new Date().toISOString().slice(0, 10);
+    if (fmt === 'csv') {
+      var rows = [['片名', '年份', '导演', '类型', '地区', '片长', '豆瓣评分', 'IMDb评分', '烂番茄', 'IMDb链接']];
+      list.forEach(function (m) {
+        rows.push([
+          m.title,
+          m.year,
+          m.director,
+          m.genre,
+          m.country,
+          cleanRuntime(m.runtime),
+          m.douban.score != null ? m.douban.score.toFixed(1) : '',
+          m.imdb.score != null ? m.imdb.score.toFixed(1) : '',
+          m.rt != null ? m.rt + '%' : '',
+          m.imdbId ? 'https://www.imdb.com/title/' + m.imdbId + '/' : ''
+        ]);
+      });
+      var csv = '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+      downloadTextFile('电影档案-待补片单-' + today + '.csv', csv, 'text/csv;charset=utf-8');
+      showToast('已导出待补片单 CSV（' + list.length + ' 部）');
+      return;
+    }
+
+    var lines = [
+      '# 我的待补电影清单（共 ' + list.length + ' 部）',
+      '',
+      '> 导出自 [电影档案 · guojunchen.com/movie/](https://guojunchen.com/movie/) · 日期：' + today,
+      ''
+    ];
+    list.forEach(function (m) {
+      var scores = [];
+      if (m.douban.score != null) scores.push('豆瓣 ' + m.douban.score.toFixed(1));
+      if (m.imdb.score != null) scores.push('IMDb ' + m.imdb.score.toFixed(1));
+      if (m.rt != null) scores.push('烂番茄 ' + m.rt + '%');
+      var link = m.imdbId ? ' · [IMDb](https://www.imdb.com/title/' + m.imdbId + '/)' : '';
+      var rt = m.runtime ? ' · ' + cleanRuntime(m.runtime.split('/')[0]) : '';
+      lines.push('- [ ] **' + m.title + '**（' + m.year + '）｜' + scores.join(' / ') + rt + ' · ' + m._genres.slice(0, 3).join('/') + link);
+    });
+    downloadTextFile('电影档案-待补片单-' + today + '.md', lines.join('\n') + '\n', 'text/markdown;charset=utf-8');
+    showToast('已导出待补片单 Markdown（' + list.length + ' 部）');
+  }
+
+  var tonightModal = $('#tonightModal');
+  var tonightState = { len: 'any', mood: 'any', excludeSeen: true };
+  var lastTonightIds = [];
+  var lastTonightFocus = null;
+
+  function matchesTonightMood(m, mood) {
+    if (mood === 'any') return true;
+    var g = m._genres;
+    var hasAny = function (arr) {
+      return arr.some(function (x) { return g.indexOf(x) >= 0; });
+    };
+    if (mood === 'chill') return hasAny(['喜剧', '爱情', '动画', '家庭', '音乐']);
+    if (mood === 'twist') return hasAny(['悬疑', '科幻', '犯罪', '惊悚']);
+    if (mood === 'touching') return hasAny(['剧情', '战争', '家庭', '传记']) && (m.douban.score || 0) >= 8.3;
+    if (mood === 'classic') return (m.douban.score || 0) >= 9.0 || (m.year <= 2009 && (m.douban.score || 0) >= 8.5);
+    return true;
+  }
+
+  function shuffleCopy(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+
+  function renderTonightPicks() {
+    var statusEl = $('#tonightStatus');
+    var picksEl = $('#tonightPicks');
+    if (!statusEl || !picksEl) return;
+
+    var pool = MOVIES.filter(function (m) {
+      if (tonightState.excludeSeen && isSeenMovie(m)) return false;
+      if (tonightState.len === 'short' && !(m.runtimeMin > 0 && m.runtimeMin <= 120)) return false;
+      if (tonightState.len === 'long' && !(m.runtimeMin > 120)) return false;
+      return matchesTonightMood(m, tonightState.mood);
+    });
+
+    if (!pool.length) {
+      statusEl.textContent = '当前条件没有匹配影片，试试放宽片长、氛围或取消“排除已看”。';
+      picksEl.innerHTML = '';
+      lastTonightIds = [];
+      return;
+    }
+
+    // 优先避开上一轮抽出的 3 部，让“换一批”更有新鲜感
+    var fresh = pool.filter(function (m) { return lastTonightIds.indexOf(m._i) < 0; });
+    var chosen = shuffleCopy(fresh.length >= 3 ? fresh : pool).slice(0, 3);
+    lastTonightIds = chosen.map(function (m) { return m._i; });
+
+    statusEl.textContent = '共找到 ' + pool.length + ' 部匹配影片' +
+      (tonightState.excludeSeen ? '（已自动排除你看过的）' : '') + '，为你抽出 ' + chosen.length + ' 部备选：';
+
+    picksEl.innerHTML = chosen.map(function (m) {
+      var db = m.douban.score ? '豆瓣 ' + m.douban.score.toFixed(1) : '';
+      var rt = m.runtime ? cleanRuntime(m.runtime.split('/')[0]) : '';
+      var tags = m._genres.slice(0, 3).map(function (g) {
+        return '<span class="tonight-card-tag">' + esc(g) + '</span>';
+      }).join('');
+      return '<button class="tonight-card" type="button" data-tonight-idx="' + m._i + '">' +
+        '<div class="tonight-card-poster">' +
+          pictureHTML(m.thumb, 'alt="《' + esc(m.title) + '》电影海报" decoding="async" width="' + (m.thumbW || 240) + '" height="' + (m.thumbH || 360) + '"') +
+        '</div>' +
+        '<div class="tonight-card-info">' +
+          '<div class="tonight-card-title">' + esc(m.title) + '</div>' +
+          '<div class="tonight-card-meta">' + [m.year, rt, db].filter(Boolean).join(' · ') + '</div>' +
+          (tags ? '<div class="tonight-card-tags">' + tags + '</div>' : '') +
+        '</div>' +
+      '</button>';
+    }).join('');
+  }
+
+  function openTonightModal() {
+    if (!tonightModal) return;
+    lastTonightFocus = document.activeElement;
+    var chk = $('#tonightExcludeSeen');
+    if (chk) chk.checked = tonightState.excludeSeen;
+    tonightModal.hidden = false;
+    document.body.classList.add('is-locked');
+    renderTonightPicks();
+    var closeBtn = $('[data-tonight-close]', tonightModal);
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
+  }
+
+  function closeTonightModal(keepLocked) {
+    if (!tonightModal || tonightModal.hidden) return;
+    tonightModal.hidden = true;
+    if (!keepLocked && (!modal || modal.hidden) && (!drawer || drawer.hidden) && (!shareModal || shareModal.hidden)) {
+      document.body.classList.remove('is-locked');
+    }
+    if (!keepLocked && lastTonightFocus && lastTonightFocus.focus) {
+      lastTonightFocus.focus({ preventScroll: true });
+    }
+    lastTonightFocus = null;
+  }
+
+  function bindTonightModal() {
+    if (!tonightModal) return;
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && tonightModal && !tonightModal.hidden && (!shareModal || shareModal.hidden)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeTonightModal();
+      }
+    }, true);
+
+    tonightModal.addEventListener('click', function (e) {
+      if (e.target.closest('[data-tonight-close]')) {
+        closeTonightModal();
+        return;
+      }
+      var lenBtn = e.target.closest('[data-tp-len]');
+      if (lenBtn) {
+        tonightState.len = lenBtn.getAttribute('data-tp-len') || 'any';
+        $$('[data-tp-len]', tonightModal).forEach(function (b) {
+          var on = b === lenBtn;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        renderTonightPicks();
+        return;
+      }
+      var moodBtn = e.target.closest('[data-tp-mood]');
+      if (moodBtn) {
+        tonightState.mood = moodBtn.getAttribute('data-tp-mood') || 'any';
+        $$('[data-tp-mood]', tonightModal).forEach(function (b) {
+          var on = b === moodBtn;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        renderTonightPicks();
+        return;
+      }
+      if (e.target.closest('#tonightRollBtn')) {
+        renderTonightPicks();
+        return;
+      }
+      var pickBtn = e.target.closest('[data-tonight-idx]');
+      if (pickBtn) {
+        var idx = Number(pickBtn.getAttribute('data-tonight-idx'));
+        navList = lastTonightIds.length ? lastTonightIds.slice() : filtered.map(function (m) { return m._i; });
+        closeTonightModal(true);
+        openDetail(idx);
+      }
+    });
+
+    var chk = $('#tonightExcludeSeen');
+    if (chk) {
+      chk.addEventListener('change', function () {
+        tonightState.excludeSeen = !!chk.checked;
+        renderTonightPicks();
+      });
+    }
   }
 
   /* ---------- 8.5 Canvas 霓虹分享长图生成器（单片卡 + 重合度战报） ---------- */
@@ -2585,6 +2906,7 @@
     // 全局快捷键：/ 或 Ctrl/Cmd+K 聚焦搜索；R 随机抽片
     function focusSearchBox() {
       if (shareModal && !shareModal.hidden) closeShareModal();
+      if (tonightModal && !tonightModal.hidden) closeTonightModal();
       if (modal && !modal.hidden) closeDetail();
       if (drawer && !drawer.hidden) closeDrawer();
       var inp = $('#searchInput');
@@ -2617,7 +2939,7 @@
 
       // R：随机推荐影片（弹窗开着则直接换下一部）
       if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if ((lightbox && !lightbox.hidden) || (shareModal && !shareModal.hidden)) return;
+        if ((lightbox && !lightbox.hidden) || (shareModal && !shareModal.hidden) || (tonightModal && !tonightModal.hidden)) return;
         e.preventDefault();
         var pool = filtered.length ? filtered : MOVIES;
         var candidates = !modal.hidden && pool.length > 1
@@ -2651,6 +2973,7 @@
     initDeferred();
 
     bindDetail();
+    bindTonightModal();
     bindShareModal();
     bindGlobal();
 

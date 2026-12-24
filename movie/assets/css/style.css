@@ -940,6 +940,78 @@ html[data-theme="light"] .seen-bar {
   box-shadow: 0 0 16px rgba(0, 240, 255, .28);
   filter: brightness(1.06);
 }
+.tonight-trigger-btn {
+  min-height: 36px;
+  padding: 4px 13px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--cyan) 58%, var(--line));
+  background: color-mix(in srgb, var(--cyan) 12%, var(--surface));
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  letter-spacing: .04em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform .16s ease, box-shadow .18s ease, background .18s ease, border-color .18s ease;
+}
+.tonight-trigger-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 20%, var(--surface));
+  box-shadow: 0 0 16px rgba(0, 240, 255, .26);
+}
+.export-wrap {
+  position: relative;
+}
+.seen-export-btn {
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color .16s, color .16s, background .16s;
+}
+.seen-export-btn:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+.export-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  min-width: 248px;
+  padding: 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 95%, var(--surface));
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow), 0 0 24px rgba(0, 240, 255, .14);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.export-menu[hidden] { display: none; }
+.export-menu button {
+  width: 100%;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.export-menu button:hover {
+  background: var(--surface-2);
+  color: var(--cyan);
+}
 .seen-clear-btn {
   min-height: 34px;
   padding: 2px 10px;
@@ -2213,6 +2285,169 @@ kbd {
   .drawer-body { padding: 16px 16px calc(28px + env(safe-area-inset-bottom, 0)); }
 }
 
+/* ---------- 11.7 「今晚看什么」场景抽片器弹窗 ---------- */
+.tonight-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 430;
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 3vw, 28px);
+}
+.tonight-modal[hidden] { display: none; }
+.tonight-panel {
+  position: relative;
+  z-index: 2;
+  width: min(780px, 100%);
+  max-height: min(92dvh, 860px);
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--bg) 95%, var(--surface));
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: var(--shadow), 0 0 42px rgba(0, 240, 255, .16);
+  animation: rise .18s cubic-bezier(.2, .8, .2, 1) both;
+}
+.tonight-body {
+  padding: 18px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.tonight-step {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tonight-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: .12em;
+  color: var(--cyan);
+}
+.tonight-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tonight-pill {
+  min-height: 36px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color .16s, color .16s, background .16s, box-shadow .16s;
+}
+.tonight-pill:hover { border-color: var(--cyan); color: var(--text); }
+.tonight-pill.is-active {
+  background: linear-gradient(135deg, var(--accent-deep), var(--accent));
+  border-color: color-mix(in srgb, var(--violet) 75%, #fff);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(185, 103, 255, .34);
+}
+.tonight-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+.tonight-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.tonight-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--cyan);
+  cursor: pointer;
+}
+.tonight-roll-btn { min-height: 38px; padding: 6px 18px; font-size: 13px; }
+.tonight-status {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.tonight-picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.tonight-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.tonight-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--cyan);
+  box-shadow: 0 0 20px rgba(0, 240, 255, .2);
+}
+.tonight-card-poster {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.tonight-card-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.tonight-card-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tonight-card-meta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.tonight-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.tonight-card-tag {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--text-2);
+}
+@media (max-width: 640px) {
+  .tonight-picks { grid-template-columns: 1fr; gap: 10px; }
+  .tonight-card { flex-direction: row; align-items: center; gap: 12px; }
+  .tonight-card-poster { flex: 0 0 76px; width: 76px; }
+  .tonight-card-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .tonight-trigger-btn, .seen-export-btn { flex: 1 1 auto; }
+  .export-wrap { flex: 1 1 auto; }
+  .export-wrap .seen-export-btn { width: 100%; }
+  .export-menu { left: 0; right: auto; min-width: 100%; }
+}
+
 /* ---------- 11.6 霓虹分享长图预览弹窗 ---------- */
 .share-modal {
   position: fixed;
@@ -2280,6 +2515,7 @@ kbd {
 .share-loading[hidden] { display: none; }
 .share-preview {
   width: 100%;
+  height: auto;
   max-height: 60dvh;
   object-fit: contain;
   border-radius: 8px;

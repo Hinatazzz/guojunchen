@@ -163,11 +163,63 @@ jobs:
               encoding="utf-8",
           )
           years = [m["year"] for m in movies if m.get("year")]
+          today_iso = __import__("datetime").date.today().isoformat()
           for p in (MANIFEST, MOVIE_INDEX, SITE_INDEX):
               update_count_in_file(p, old_count, len(movies), min(years), max(years))
           if bundle.get("imdb_id") and bundle.get("summary"):
               upsert_movie_summaries({bundle["imdb_id"]: bundle["summary"]})
               print(f"Updated summary.js for {bundle['imdb_id']}")
+
+          # 同步更新 movie/index.html 的 JSON-LD（总数与豆瓣 Top 10）
+          html_text = MOVIE_INDEX.read_text(encoding="utf-8")
+          ld_re = re.compile(r'(<script type="application/ld\+json">\s*)(.*?)(\s*</script>)', re.S)
+          ld_m = ld_re.search(html_text)
+          if ld_m:
+              ld_obj = json.loads(ld_m.group(2))
+              top10 = sorted(
+                  movies,
+                  key=lambda x: ((x.get("douban") or {}).get("score") or 0, (x.get("douban") or {}).get("count") or 0),
+                  reverse=True,
+              )[:10]
+              items = []
+              for rank, mv in enumerate(top10, 1):
+                  item = {"@type": "Movie", "name": mv["title"]}
+                  if mv.get("releaseDate"):
+                      item["datePublished"] = mv["releaseDate"]
+                  if mv.get("director"):
+                      item["director"] = {"@type": "Person", "name": mv["director"].split("/")[0].strip()}
+                  if mv.get("imdbId"):
+                      item["sameAs"] = f"https://www.imdb.com/title/{mv['imdbId']}/"
+                  db = mv.get("douban") or {}
+                  if db.get("score") is not None:
+                      ar = {"@type": "AggregateRating", "ratingValue": f"{db['score']:.1f}", "bestRating": "10"}
+                      if db.get("count"):
+                          ar["ratingCount"] = int(db["count"])
+                      item["aggregateRating"] = ar
+                  items.append({"@type": "ListItem", "position": rank, "item": item})
+              ld_obj["name"] = f"电影档案 · {len(movies)} 部私人片单"
+              ld_obj["description"] = f"一份按上映时间排列的私人电影片单：{len(movies)} 部影片，{min(years)}–{max(years)}，涵盖豆瓣、IMDb、烂番茄三方评分。"
+              ld_obj.setdefault("mainEntity", {})["numberOfItems"] = len(movies)
+              ld_obj["mainEntity"]["itemListElement"] = items
+              new_ld = json.dumps(ld_obj, ensure_ascii=False, indent=2)
+              html_text = html_text[:ld_m.start(2)] + new_ld + html_text[ld_m.end(2):]
+              MOVIE_INDEX.write_text(html_text, encoding="utf-8")
+              print(f"Updated JSON-LD in movie/index.html ({len(movies)} items)")
+
+          # 同步更新根目录 sitemap.xml 中 /movie/ 的 lastmod
+          sitemap_path = pathlib.Path("sitemap.xml")
+          if sitemap_path.exists():
+              sm = sitemap_path.read_text(encoding="utf-8")
+              sm_new = re.sub(
+                  r"(<loc>https://guojunchen\.com/movie/</loc>\s*<lastmod>)[^<]+(</lastmod>)",
+                  rf"\g<1>{today_iso}\g<2>",
+                  sm,
+                  count=1,
+              )
+              if sm_new != sm:
+                  sitemap_path.write_text(sm_new, encoding="utf-8")
+                  print(f"Updated sitemap.xml /movie/ lastmod -> {today_iso}")
+
           print(f"Updated website archive: {old_count} -> {len(movies)} ({pid})")
           PY
 
@@ -178,7 +230,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add index.html movie/index.html movie/manifest.webmanifest movie/assets/js/data.js movie/assets/js/summary.js movie/assets/posters/
+          git add index.html sitemap.xml movie/index.html movie/manifest.webmanifest movie/assets/js/data.js movie/assets/js/summary.js movie/assets/posters/
           if git diff --cached --quiet; then
             echo "No changes to commit."
             exit 0

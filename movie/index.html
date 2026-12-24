@@ -67,9 +67,9 @@
     }
   } catch (e) {}
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=cyber24">
+<link rel="stylesheet" href="assets/css/style.css?v=cyber25">
 <script defer src="assets/js/data.js?v=102b"></script>
-<script defer src="assets/js/app.js?v=cyber22"></script>
+<script defer src="assets/js/app.js?v=cyber23"></script>
 </head>
 <body>
 
@@ -156,7 +156,7 @@
     <div class="toolbar" role="region" aria-label="筛选与排序">
       <div class="search-box">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input type="search" id="searchInput" placeholder="搜片名 / 导演 / 演员 / 又名（/ 或 Ctrl+K）" autocomplete="off" aria-label="搜索影片">
+        <input type="search" id="searchInput" placeholder="搜片名 / 拼音首字母 / 导演 / 演员（/ 或 Ctrl+K）" autocomplete="off" aria-label="搜索影片">
         <button class="clear-btn" id="searchClear" type="button" aria-label="清空搜索" hidden>×</button>
       </div>
 
@@ -209,7 +209,15 @@
           <button class="seen-tab" type="button" data-seen-filter="watched" aria-pressed="false">我看过 <em id="seenWatchedCount">0</em></button>
           <button class="seen-tab" type="button" data-seen-filter="unwatched" aria-pressed="false">待补 <em id="seenUnwatchedCount">102</em></button>
         </div>
+        <button class="tonight-trigger-btn" id="tonightBtn" type="button">今晚看什么</button>
         <button class="seen-poster-btn" id="seenShareBtn" type="button">生成重合度战报</button>
+        <div class="export-wrap" id="exportWrap">
+          <button class="seen-export-btn" id="exportToggleBtn" type="button" aria-expanded="false" aria-haspopup="menu">导出待补 ▾</button>
+          <div class="export-menu" id="exportMenu" role="menu" hidden>
+            <button type="button" role="menuitem" data-export-fmt="md">导出 Markdown (.md) · Notion / Obsidian</button>
+            <button type="button" role="menuitem" data-export-fmt="csv">导出 CSV (.csv) · Excel 表格</button>
+          </div>
+        </div>
         <button class="seen-clear-btn" id="seenClearBtn" type="button" hidden>清空</button>
       </div>
     </div>
@@ -389,6 +397,51 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
   </button>
   <figure class="lightbox-stage" id="lightboxStage" data-lb-close></figure>
+</div>
+
+<!-- ============ 「今晚看什么」场景抽片器弹窗 ============ -->
+<div class="tonight-modal" id="tonightModal" role="dialog" aria-modal="true" aria-label="今晚看什么场景抽片器" hidden>
+  <div class="share-backdrop" data-tonight-close></div>
+  <div class="tonight-panel dark-scroll" role="document">
+    <header class="share-header">
+      <div class="share-title-wrap">
+        <span class="share-kicker">TONIGHT PICKER</span>
+        <h3>今晚看什么</h3>
+      </div>
+      <button class="drawer-close" type="button" data-tonight-close aria-label="关闭抽片器">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+    <div class="tonight-body">
+      <div class="tonight-step">
+        <p class="tonight-label">1. 片长偏好</p>
+        <div class="tonight-pills" role="group" aria-label="选择片长偏好">
+          <button class="tonight-pill is-active" type="button" data-tp-len="any" aria-pressed="true">不限片长</button>
+          <button class="tonight-pill" type="button" data-tp-len="short" aria-pressed="false">≤ 2 小时</button>
+          <button class="tonight-pill" type="button" data-tp-len="long" aria-pressed="false">2 小时以上</button>
+        </div>
+      </div>
+      <div class="tonight-step">
+        <p class="tonight-label">2. 今晚氛围</p>
+        <div class="tonight-pills" role="group" aria-label="选择观影氛围">
+          <button class="tonight-pill is-active" type="button" data-tp-mood="any" aria-pressed="true">随缘不限</button>
+          <button class="tonight-pill" type="button" data-tp-mood="chill" aria-pressed="false">轻松治愈</button>
+          <button class="tonight-pill" type="button" data-tp-mood="twist" aria-pressed="false">烧脑反转</button>
+          <button class="tonight-pill" type="button" data-tp-mood="touching" aria-pressed="false">后劲催泪</button>
+          <button class="tonight-pill" type="button" data-tp-mood="classic" aria-pressed="false">经典必看</button>
+        </div>
+      </div>
+      <div class="tonight-controls">
+        <label class="tonight-check">
+          <input type="checkbox" id="tonightExcludeSeen" checked>
+          <span>自动排除我看过的影片</span>
+        </label>
+        <button class="btn btn-primary tonight-roll-btn" id="tonightRollBtn" type="button">换一批推荐</button>
+      </div>
+      <p class="tonight-status" id="tonightStatus" aria-live="polite"></p>
+      <div class="tonight-picks" id="tonightPicks"></div>
+    </div>
+  </div>
 </div>
 
 <!-- ============ 霓虹分享长图预览弹窗 ============ -->

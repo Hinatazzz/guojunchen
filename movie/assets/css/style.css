@@ -12,7 +12,7 @@
 /* ---------- 1. 变量与基础（与主站 guojunchen.com 赛博深黑霓虹风统一） ---------- */
 :root {
   --bg: #05060a;
-  --bg-alt: rgba(8, 12, 22, .32);
+  --bg-alt: rgba(5, 8, 16, .20);
   --surface: rgba(10, 14, 24, .82);
   --surface-2: rgba(16, 22, 38, .92);
   --line: rgba(0, 240, 255, .17);
@@ -45,7 +45,7 @@
 
 html[data-theme="light"] {
   --bg: #f3f6fb;
-  --bg-alt: #e8eef7;
+  --bg-alt: rgba(232, 238, 247, .28);
   --surface: #ffffff;
   --surface-2: #edf2f9;
   --line: rgba(15, 23, 42, .12);
@@ -164,45 +164,44 @@ svg {
 }
 .skip-link:focus { left: 12px; }
 
-/* ---------- 1.5 左右双翼半透明电影海报氛围幕墙（宽屏留白专属） ---------- */
+/* ---------- 1.5 全屏错落流淌半透明电影海报氛围幕墙（左中右全屏贯通，片库与时间线均可见） ---------- */
 main, .site-footer { position: relative; z-index: 1; }
 .ambient-posters {
   position: fixed;
-  inset: 0;
+  inset: -40px 0;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
   display: none;
   contain: strict;
 }
-@media (min-width: 1320px) {
+@media (min-width: 768px) {
   .ambient-posters { display: block; }
 }
-.ambient-wing {
-  position: absolute;
-  top: -40px;
-  bottom: -40px;
-  width: clamp(190px, calc((100vw - var(--wrap)) * 0.5 + 115px), 480px);
+.ambient-wall {
+  width: 100%;
+  height: 100%;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  padding: 0 12px;
-  opacity: .22;
-  filter: blur(1.2px) saturate(.76) brightness(.74) contrast(1.05);
+  grid-template-columns: repeat(var(--ambient-cols, 10), minmax(0, 1fr));
+  gap: 16px;
+  padding: 0 16px;
+  opacity: .16;
+  filter: blur(1.5px) saturate(.74) brightness(.72) contrast(1.06);
 }
-html[data-theme="light"] .ambient-wing {
-  opacity: .13;
-  filter: blur(1.4px) saturate(.66) brightness(.96);
+html[data-theme="light"] .ambient-wall {
+  opacity: .14;
+  filter: blur(1.4px) saturate(.68) brightness(.94);
 }
-.ambient-wing.is-left {
-  left: 0;
-  -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .7) 44%, rgba(0, 0, 0, .18) 76%, transparent 100%);
-  mask-image: linear-gradient(to right, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .7) 44%, rgba(0, 0, 0, .18) 76%, transparent 100%);
+/* 极轻柔中央微暗托底，确保前景文字与卡片锐利可读，同时中间与左右都透出清晰电影海报 */
+.ambient-posters::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 75% 70% at 50% 50%, rgba(5, 6, 10, .36) 0%, rgba(5, 6, 10, .14) 68%, rgba(5, 6, 10, .04) 100%);
+  pointer-events: none;
 }
-.ambient-wing.is-right {
-  right: 0;
-  -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .7) 44%, rgba(0, 0, 0, .18) 76%, transparent 100%);
-  mask-image: linear-gradient(to left, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .7) 44%, rgba(0, 0, 0, .18) 76%, transparent 100%);
+html[data-theme="light"] .ambient-posters::after {
+  background: radial-gradient(ellipse 75% 70% at 50% 50%, rgba(243, 246, 251, .45) 0%, rgba(243, 246, 251, .16) 70%, transparent 100%);
 }
 .ambient-col {
   overflow: hidden;
@@ -211,20 +210,23 @@ html[data-theme="light"] .ambient-wing {
 .ambient-track {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   will-change: transform;
-  animation: ambient-drift-up 165s linear infinite;
+  animation: ambient-drift-up 175s linear infinite;
 }
 .ambient-col.is-reverse .ambient-track {
   animation-name: ambient-drift-down;
-  animation-duration: 195s;
+  animation-duration: 210s;
+}
+.ambient-col.is-slow .ambient-track {
+  animation-duration: 235s;
 }
 .ambient-track picture {
   display: block;
   width: 100%;
   border-radius: 8px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, .07);
+  border: 1px solid rgba(255, 255, 255, .06);
 }
 .ambient-track img {
   display: block;
@@ -239,6 +241,17 @@ html[data-theme="light"] .ambient-wing {
 @keyframes ambient-drift-down {
   from { transform: translate3d(0, -50%, 0); }
   to { transform: translate3d(0, 0, 0); }
+}
+.movie-title, .movie-meta, .tl-year-label, .tl-year-note, .section-head h2, .section-note {
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .82);
+}
+html[data-theme="light"] .movie-title,
+html[data-theme="light"] .movie-meta,
+html[data-theme="light"] .tl-year-label,
+html[data-theme="light"] .tl-year-note,
+html[data-theme="light"] .section-head h2,
+html[data-theme="light"] .section-note {
+  text-shadow: none;
 }
 
 /* ---------- 2. 布局工具 ---------- */

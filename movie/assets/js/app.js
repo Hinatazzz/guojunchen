@@ -122,38 +122,46 @@
     }
   }
 
-  /* ---------- 3.5 左右双翼半透明电影海报氛围幕墙（大屏按需填充） ---------- */
-  var ambientMounted = false;
+  /* ---------- 3.5 全屏错落半透明电影海报氛围幕墙（左中右全宽贯通，片库与时间线均透出光影） ---------- */
+  var ambientColCount = 0;
   function renderAmbientPosters() {
-    if (ambientMounted || window.innerWidth < 1320) return;
+    var vw = window.innerWidth;
+    if (vw < 768) return;
     var host = $('#ambientPosters');
     if (!host) return;
-    ambientMounted = true;
 
-    // 按豆瓣评分精选 32 部经典海报，均匀分配至左右双翼共 4 列错落缓动
-    var picks = MOVIES.slice().sort(function (a, b) {
+    // 按当前屏幕宽度自动决定列数（1280px->6列, 1920px->9列, 2560px->12列）
+    var colCount = Math.max(5, Math.min(12, Math.round(vw / 215)));
+    if (colCount === ambientColCount) return;
+    ambientColCount = colCount;
+
+    // 使用全部片单打散分布到各列，每列 7~9 张不重复经典海报，无缝上下反向缓动
+    var pool = MOVIES.slice().sort(function (a, b) {
       return (b.douban.score || 0) - (a.douban.score || 0);
-    }).slice(0, 32);
-
-    var cols = [[], [], [], []];
-    for (var i = 0; i < picks.length; i++) {
-      cols[i % 4].push(picks[i]);
+    });
+    var perCol = Math.max(7, Math.min(9, Math.floor(pool.length / colCount)));
+    var cols = [];
+    for (var c = 0; c < colCount; c++) cols.push([]);
+    for (var i = 0; i < colCount * perCol; i++) {
+      cols[i % colCount].push(pool[i % pool.length]);
     }
 
-    function colHTML(items, reverse) {
+    var html = cols.map(function (items, idx) {
       var cards = items.map(function (m) {
         return pictureHTML(m.thumb,
           'alt="" loading="lazy" decoding="async" fetchpriority="low" width="' +
           (m.thumbW || 240) + '" height="' + (m.thumbH || 360) + '"');
       }).join('');
-      return '<div class="ambient-col' + (reverse ? ' is-reverse' : '') + '">' +
-        '<div class="ambient-track">' + cards + cards + '</div>' +
+      var reverse = idx % 2 === 1;
+      var slow = idx % 3 === 2;
+      // 负延迟让每一列起始位置天然错开，绝不齐步走
+      var delay = -((idx * 23) % 140) + 's';
+      return '<div class="ambient-col' + (reverse ? ' is-reverse' : '') + (slow ? ' is-slow' : '') + '">' +
+        '<div class="ambient-track" style="animation-delay:' + delay + '">' + cards + cards + '</div>' +
       '</div>';
-    }
+    }).join('');
 
-    host.innerHTML =
-      '<div class="ambient-wing is-left">' + colHTML(cols[0], false) + colHTML(cols[1], true) + '</div>' +
-      '<div class="ambient-wing is-right">' + colHTML(cols[2], true) + colHTML(cols[3], false) + '</div>';
+    host.innerHTML = '<div class="ambient-wall" style="--ambient-cols:' + colCount + '">' + html + '</div>';
   }
   function stat(label, value, unit) {
     return '<div><dt>' + label + '</dt><dd><b>' + value + '</b><span>' + unit + '</span></dd></div>';

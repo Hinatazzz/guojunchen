@@ -374,9 +374,7 @@
   }
   function initDeferred() {
     var targets = [
-      ['timeline', $('#timeline')],
-      ['people', $('#people')],
-      ['insight', $('#insight')]
+      ['timeline', $('#timeline')]
     ];
     if (!('IntersectionObserver' in window)) {
       targets.forEach(function (item) { renderDeferred(item[0]); });
@@ -391,7 +389,7 @@
     }, { rootMargin: '900px 0px' });
     targets.forEach(function (item) { if (item[1]) observer.observe(item[1]); });
     window.addEventListener('beforeprint', function () {
-      targets.forEach(function (item) { renderDeferred(item[0]); });
+      ['timeline', 'people', 'insight'].forEach(renderDeferred);
     });
   }
 
@@ -601,6 +599,7 @@
       };
       state.page = 1;
       refresh();
+      closeDrawer();
       var lib = $('#library');
       if (lib) lib.scrollIntoView({ behavior: scrollBehavior() });
       showToast('已筛选：' + state.person.name + ' 的作品');
@@ -710,6 +709,7 @@
     var ranking = $('#ranking');
     function openFromRanking(item) {
       navList = $$('.rank-item', ranking).map(function (el) { return Number(el.getAttribute('data-idx')); });
+      closeDrawer(true);
       openDetail(Number(item.getAttribute('data-idx')));
     }
     ranking.addEventListener('click', function (e) {
@@ -737,11 +737,86 @@
         if (k === 'country') { state.country = v; $('#countrySelect').value = v; }
         state.page = 1;
         refresh();
+        closeDrawer();
         var lib = $('#library');
         if (lib) lib.scrollIntoView({ behavior: scrollBehavior() });
         showToast('已筛选：' + (k === 'decade' ? v + ' 年代' : v));
       });
     }
+  }
+
+  /* ---------- 7.5 侧边栏抽屉控制（影人 / 洞察 / 三方评分榜） ---------- */
+  var drawer = $('#archiveDrawer');
+  var drawerBody = $('#drawerBody');
+  var lastDrawerFocus = null;
+
+  function switchDrawerTab(tabName) {
+    if (!drawer) return;
+    if (tabName === 'people') renderDeferred('people');
+    if (tabName === 'insight' || tabName === 'ranking') renderDeferred('insight');
+
+    $$('[data-drawer-tab]', drawer).forEach(function (btn) {
+      var on = btn.getAttribute('data-drawer-tab') === tabName;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    $$('[data-drawer-pane]', drawer).forEach(function (pane) {
+      pane.hidden = pane.getAttribute('data-drawer-pane') !== tabName;
+    });
+    if (drawerBody) drawerBody.scrollTop = 0;
+  }
+
+  function openDrawer(tabName) {
+    if (!drawer) return;
+    lastDrawerFocus = document.activeElement;
+    switchDrawerTab(tabName || 'people');
+    drawer.hidden = false;
+    document.body.classList.add('is-locked');
+    var closeBtn = $('.drawer-close', drawer);
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
+  }
+
+  function closeDrawer(keepLocked) {
+    if (!drawer || drawer.hidden) return;
+    drawer.hidden = true;
+    if (!keepLocked && (!modal || modal.hidden)) {
+      document.body.classList.remove('is-locked');
+    }
+    if (!keepLocked && lastDrawerFocus && lastDrawerFocus.focus) {
+      lastDrawerFocus.focus({ preventScroll: true });
+    }
+  }
+
+  function bindDrawer() {
+    if (!drawer) return;
+    document.addEventListener('click', function (e) {
+      var trigger = e.target.closest('[data-open-drawer]');
+      if (trigger) {
+        e.preventDefault();
+        openDrawer(trigger.getAttribute('data-open-drawer') || 'people');
+        var nav = $('#siteNav');
+        var toggle = $('#navToggle');
+        if (nav) nav.classList.remove('is-open');
+        if (toggle) toggle.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      if (e.target.closest('[data-drawer-close]')) {
+        closeDrawer();
+      }
+    });
+
+    $$('[data-drawer-tab]', drawer).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        switchDrawerTab(btn.getAttribute('data-drawer-tab'));
+      });
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !drawer.hidden && (!modal || modal.hidden)) {
+        e.preventDefault();
+        closeDrawer();
+      }
+    });
   }
 
   /* ---------- 8. 详情弹窗 ---------- */
@@ -1215,7 +1290,7 @@
     var nav = $('#siteNav');
     var toggle = $('#navToggle');
 
-    var sectionEls = ['library', 'timeline', 'people', 'insight', 'about']
+    var sectionEls = ['library', 'timeline']
       .map(function (id) { return document.getElementById(id); })
       .filter(Boolean);
     var navLinks = $$('[data-nav]');
@@ -1340,6 +1415,7 @@
     bindTimeline();
     bindPeople();
     bindInsight();
+    bindDrawer();
     initDeferred();
 
     bindDetail();

@@ -67,9 +67,9 @@
     }
   } catch (e) {}
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=cyber23">
+<link rel="stylesheet" href="assets/css/style.css?v=cyber24">
 <script defer src="assets/js/data.js?v=102b"></script>
-<script defer src="assets/js/app.js?v=cyber21"></script>
+<script defer src="assets/js/app.js?v=cyber22"></script>
 </head>
 <body>
 
@@ -176,13 +176,13 @@
         <label class="select">
           <span>排序</span>
           <select id="sortSelect" aria-label="排序方式">
-            <option value="date-asc">上映日期 · 早 → 晚</option>
-            <option value="date-desc">上映日期 · 晚 → 早</option>
-            <option value="douban-desc">豆瓣评分 · 高 → 低</option>
-            <option value="imdb-desc">IMDb 评分 · 高 → 低</option>
-            <option value="rt-desc">烂番茄 · 高 → 低</option>
-            <option value="runtime-desc">片长 · 长 → 短</option>
-            <option value="title-asc">片名 · A → Z</option>
+            <option value="date-asc">上映 · 早→晚</option>
+            <option value="date-desc">上映 · 晚→早</option>
+            <option value="douban-desc">豆瓣 · 高→低</option>
+            <option value="imdb-desc">IMDb · 高→低</option>
+            <option value="rt-desc">烂番茄 · 高→低</option>
+            <option value="runtime-desc">片长 · 长→短</option>
+            <option value="title-asc">片名 · A→Z</option>
           </select>
         </label>
       </div>
@@ -406,7 +406,7 @@
     </header>
     <div class="share-stage">
       <p class="share-loading" id="shareLoading">正在渲染高清分享图…</p>
-      <img class="share-preview" id="sharePreview" alt="霓虹电影分享卡片预览" hidden>
+      <img class="share-preview" id="sharePreview" alt="霓虹电影分享卡片预览" width="900" height="1360" hidden>
     </div>
     <footer class="share-footer">
       <button class="btn btn-primary" id="shareDownloadBtn" type="button">下载 PNG 长图</button>

@@ -1404,7 +1404,7 @@
     });
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !drawer.hidden && (!modal || modal.hidden)) {
+      if (e.key === 'Escape' && !drawer.hidden && (!modal || modal.hidden) && (!shareModal || shareModal.hidden)) {
         e.preventDefault();
         closeDrawer();
       }
@@ -2037,6 +2037,8 @@
     }
     shareModal.hidden = false;
     document.body.classList.add('is-locked');
+    var closeBtn = $('[data-share-close]', shareModal);
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
   }
 
   function finishShareCanvas(canvas) {
@@ -2044,6 +2046,8 @@
     try {
       var dataUrl = canvas.toDataURL('image/png');
       if (sharePreview) {
+        sharePreview.width = canvas.width;
+        sharePreview.height = canvas.height;
         sharePreview.src = dataUrl;
         sharePreview.hidden = false;
       }
@@ -2405,6 +2409,14 @@
 
   function bindShareModal() {
     if (!shareModal) return;
+    // 在捕获阶段最高优先级响应 Escape，保证无论从详情弹窗还是片库打开分享卡都能优先关闭顶层弹层
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && shareModal && !shareModal.hidden) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeShareModal();
+      }
+    }, true);
     shareModal.addEventListener('click', function (e) {
       if (e.target.closest('[data-share-close]')) {
         closeShareModal();

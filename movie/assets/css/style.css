@@ -775,8 +775,9 @@ html[data-theme="dark"] .hero h1::after {
   appearance: none;
   -webkit-appearance: none;
   cursor: pointer;
-  max-width: 190px;
+  max-width: 220px;
 }
+#sortSelect { min-width: 158px; }
 .select select:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 
 .quick-filters {
@@ -2057,7 +2058,7 @@ kbd {
   z-index: 220;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   padding: 13px 10px;
   writing-mode: vertical-rl;
   text-orientation: mixed;
@@ -2078,7 +2079,7 @@ kbd {
     padding: 10px 7px;
     font-size: 11px;
     letter-spacing: .12em;
-    gap: 6px;
+    gap: 10px;
   }
 }
 .drawer-fab:hover {

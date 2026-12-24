@@ -164,11 +164,11 @@ svg {
 }
 .skip-link:focus { left: 12px; }
 
-/* ---------- 1.5 全屏错落流淌半透明电影海报氛围幕墙（左中右全屏贯通，片库与时间线均可见） ---------- */
+/* ---------- 1.5 全屏影院氛围背景：左右双翼胶片慢流 + 中央一整张巨幅大海报慢轮换 ---------- */
 main, .site-footer { position: relative; z-index: 1; }
 .ambient-posters {
   position: fixed;
-  inset: -40px 0;
+  inset: 0;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
@@ -178,31 +178,78 @@ main, .site-footer { position: relative; z-index: 1; }
 @media (min-width: 768px) {
   .ambient-posters { display: block; }
 }
-.ambient-wall {
-  width: 100%;
-  height: 100%;
-  display: grid;
-  grid-template-columns: repeat(var(--ambient-cols, 10), minmax(0, 1fr));
-  gap: 16px;
-  padding: 0 16px;
-  opacity: .16;
-  filter: blur(1.5px) saturate(.74) brightness(.72) contrast(1.06);
-}
-html[data-theme="light"] .ambient-wall {
-  opacity: .14;
-  filter: blur(1.4px) saturate(.68) brightness(.94);
-}
-/* 极轻柔中央微暗托底，确保前景文字与卡片锐利可读，同时中间与左右都透出清晰电影海报 */
-.ambient-posters::after {
-  content: "";
+
+/* 中央一整张巨幅高清大海报（双层平滑交叉淡入淡出 + 四周柔焦羽化） */
+.ambient-center {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 75% 70% at 50% 50%, rgba(5, 6, 10, .36) 0%, rgba(5, 6, 10, .14) 68%, rgba(5, 6, 10, .04) 100%);
-  pointer-events: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  -webkit-mask-image: radial-gradient(ellipse 62% 82% at 50% 50%, rgba(0, 0, 0, .96) 28%, rgba(0, 0, 0, .58) 64%, transparent 96%);
+  mask-image: radial-gradient(ellipse 62% 82% at 50% 50%, rgba(0, 0, 0, .96) 28%, rgba(0, 0, 0, .58) 64%, transparent 96%);
 }
-html[data-theme="light"] .ambient-posters::after {
-  background: radial-gradient(ellipse 75% 70% at 50% 50%, rgba(243, 246, 251, .45) 0%, rgba(243, 246, 251, .16) 70%, transparent 100%);
+.ambient-hero-slide {
+  position: absolute;
+  inset: -4%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(1.01);
+  transition: opacity 2.6s ease, transform 14s linear;
+  will-change: opacity, transform;
 }
+.ambient-hero-slide.is-active {
+  opacity: .22;
+  transform: scale(1.07);
+}
+html[data-theme="light"] .ambient-hero-slide.is-active {
+  opacity: .14;
+}
+.ambient-hero-slide img {
+  height: 108vh;
+  width: auto;
+  max-width: min(1240px, 76vw);
+  object-fit: cover;
+  border-radius: 14px;
+  filter: blur(1.8px) saturate(.82) brightness(.72) contrast(1.06);
+}
+html[data-theme="light"] .ambient-hero-slide img {
+  filter: blur(2px) saturate(.74) brightness(.96);
+}
+
+/* 左右双翼半透明电影胶片竖向慢流（大屏填充两侧，平滑过渡到中央大海报） */
+.ambient-wing {
+  position: absolute;
+  top: -40px;
+  bottom: -40px;
+  width: clamp(190px, calc((100vw - var(--wrap)) * 0.5 + 145px), 460px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 0 12px;
+  opacity: .18;
+  filter: blur(1.3px) saturate(.74) brightness(.72) contrast(1.05);
+}
+html[data-theme="light"] .ambient-wing {
+  opacity: .11;
+  filter: blur(1.5px) saturate(.64) brightness(.96);
+}
+.ambient-wing.is-left {
+  left: 0;
+  -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .65) 45%, rgba(0, 0, 0, .14) 78%, transparent 100%);
+  mask-image: linear-gradient(to right, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .65) 45%, rgba(0, 0, 0, .14) 78%, transparent 100%);
+}
+.ambient-wing.is-right {
+  right: 0;
+  -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .65) 45%, rgba(0, 0, 0, .14) 78%, transparent 100%);
+  mask-image: linear-gradient(to left, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .65) 45%, rgba(0, 0, 0, .14) 78%, transparent 100%);
+}
+@media (max-width: 1180px) {
+  .ambient-wing { display: none; }
+}
+
 .ambient-col {
   overflow: hidden;
   height: 100%;
@@ -210,16 +257,13 @@ html[data-theme="light"] .ambient-posters::after {
 .ambient-track {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   will-change: transform;
   animation: ambient-drift-up 175s linear infinite;
 }
 .ambient-col.is-reverse .ambient-track {
   animation-name: ambient-drift-down;
   animation-duration: 210s;
-}
-.ambient-col.is-slow .ambient-track {
-  animation-duration: 235s;
 }
 .ambient-track picture {
   display: block;

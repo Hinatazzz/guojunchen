@@ -122,46 +122,74 @@
     }
   }
 
-  /* ---------- 3.5 全屏错落半透明电影海报氛围幕墙（左中右全宽贯通，片库与时间线均透出光影） ---------- */
-  var ambientColCount = 0;
+  /* ---------- 3.5 全屏影院背景：左右双翼胶片慢流 + 中央一整张高清大海报呼吸轮换 ---------- */
+  var ambientMounted = false;
+  var ambientTimer = null;
   function renderAmbientPosters() {
-    var vw = window.innerWidth;
-    if (vw < 768) return;
+    if (ambientMounted || window.innerWidth < 768) return;
     var host = $('#ambientPosters');
     if (!host) return;
+    ambientMounted = true;
 
-    // 按当前屏幕宽度自动决定列数（1280px->6列, 1920px->9列, 2560px->12列）
-    var colCount = Math.max(5, Math.min(12, Math.round(vw / 215)));
-    if (colCount === ambientColCount) return;
-    ambientColCount = colCount;
-
-    // 使用全部片单打散分布到各列，每列 7~9 张不重复经典海报，无缝上下反向缓动
-    var pool = MOVIES.slice().sort(function (a, b) {
+    // 精选豆瓣高分经典片单：前 20 部供中央巨幅大海报轮播，前 36 部供左右双翼慢流
+    var sorted = MOVIES.slice().sort(function (a, b) {
       return (b.douban.score || 0) - (a.douban.score || 0);
     });
-    var perCol = Math.max(7, Math.min(9, Math.floor(pool.length / colCount)));
-    var cols = [];
-    for (var c = 0; c < colCount; c++) cols.push([]);
-    for (var i = 0; i < colCount * perCol; i++) {
-      cols[i % colCount].push(pool[i % pool.length]);
+    var heroPool = sorted.slice(0, 20);
+    var wingPool = sorted.slice(0, 36);
+
+    var cols = [[], [], [], []];
+    for (var i = 0; i < wingPool.length; i++) {
+      cols[i % 4].push(wingPool[i]);
     }
 
-    var html = cols.map(function (items, idx) {
+    function colHTML(items, reverse, delaySec) {
       var cards = items.map(function (m) {
         return pictureHTML(m.thumb,
           'alt="" loading="lazy" decoding="async" fetchpriority="low" width="' +
           (m.thumbW || 240) + '" height="' + (m.thumbH || 360) + '"');
       }).join('');
-      var reverse = idx % 2 === 1;
-      var slow = idx % 3 === 2;
-      // 负延迟让每一列起始位置天然错开，绝不齐步走
-      var delay = -((idx * 23) % 140) + 's';
-      return '<div class="ambient-col' + (reverse ? ' is-reverse' : '') + (slow ? ' is-slow' : '') + '">' +
-        '<div class="ambient-track" style="animation-delay:' + delay + '">' + cards + cards + '</div>' +
+      return '<div class="ambient-col' + (reverse ? ' is-reverse' : '') + '">' +
+        '<div class="ambient-track" style="animation-delay:' + delaySec + 's">' + cards + cards + '</div>' +
       '</div>';
-    }).join('');
+    }
 
-    host.innerHTML = '<div class="ambient-wall" style="--ambient-cols:' + colCount + '">' + html + '</div>';
+    host.innerHTML =
+      '<div class="ambient-center" id="ambientCenter">' +
+        '<div class="ambient-hero-slide" data-slide="0"></div>' +
+        '<div class="ambient-hero-slide" data-slide="1"></div>' +
+      '</div>' +
+      '<div class="ambient-wing is-left">' + colHTML(cols[0], false, -18) + colHTML(cols[1], true, -64) + '</div>' +
+      '<div class="ambient-wing is-right">' + colHTML(cols[2], true, -42) + colHTML(cols[3], false, -95) + '</div>';
+
+    // 中央一整张高清大海报双缓冲交叉淡入淡出轮播（每 12 秒优雅切换）
+    var slides = $$('.ambient-hero-slide', host);
+    var activeSlot = 0;
+    var filmIdx = Math.floor(Math.random() * Math.min(8, heroPool.length));
+
+    function showHeroSlide(movie) {
+      var nextSlot = 1 - activeSlot;
+      var el = slides[nextSlot];
+      var prev = slides[activeSlot];
+      if (!el || !movie) return;
+      el.innerHTML = pictureHTML(movie.poster, 'alt="" decoding="async" fetchpriority="low"');
+      el.classList.remove('is-active');
+      void el.offsetWidth; // 强制重排以平滑触发过渡与缓慢微缩放
+      el.classList.add('is-active');
+      if (prev) prev.classList.remove('is-active');
+      activeSlot = nextSlot;
+    }
+
+    showHeroSlide(heroPool[filmIdx]);
+
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduce && heroPool.length > 1) {
+      ambientTimer = setInterval(function () {
+        if (document.hidden) return;
+        filmIdx = (filmIdx + 1) % heroPool.length;
+        showHeroSlide(heroPool[filmIdx]);
+      }, 12000);
+    }
   }
   function stat(label, value, unit) {
     return '<div><dt>' + label + '</dt><dd><b>' + value + '</b><span>' + unit + '</span></dd></div>';

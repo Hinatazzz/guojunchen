@@ -968,10 +968,9 @@
     if (!paras.length) return '';
     return '<section class="detail-summary" aria-label="剧情简介">' +
       '<div class="detail-summary-head"><span class="detail-summary-label">剧情简介</span></div>' +
-      '<div class="detail-summary-text is-clamped">' +
+      '<div class="detail-summary-text">' +
         paras.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
       '</div>' +
-      '<button class="detail-summary-toggle" type="button" aria-expanded="false" hidden>展开全文</button>' +
     '</section>';
   }
 

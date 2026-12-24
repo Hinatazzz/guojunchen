@@ -489,9 +489,7 @@
       var label = isRange
         ? '<span>' + g.start + '</span><span class="tl-dash">—</span><span>' + g.end + '</span>'
         : String(g.start);
-      var note = items.length > 1
-        ? items.length + ' 部 · ' + items.map(function (m) { return m.title; }).slice(0, 3).join('、') + (items.length > 3 ? ' 等' : '')
-        : '1 部 · ' + items[0].title;
+      var note = items.length + ' 部';
       var isFeature = timelineView === 'feature' || items.length <= 2;
       var bodyHTML = isFeature
         ? '<div class="tl-features' + (items.length === 1 ? ' is-single' : '') + '">' + items.map(featureCardHTML).join('') + '</div>'

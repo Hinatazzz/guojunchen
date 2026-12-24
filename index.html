@@ -212,14 +212,14 @@ body::before{
   width:100%;
   max-width:1040px;
   margin:0 auto;
-  padding:96px 24px 44px;
+  padding:82px 24px 36px;
   display:flex;
   flex-direction:column;
 }
 
 .hero{
   text-align:center;
-  margin-bottom:38px;
+  margin-bottom:28px;
 }
 .hero-eyebrow{
   margin:0 0 14px;
@@ -284,8 +284,8 @@ body::before{
 .card{
   position:relative;
   width:100%;
-  min-height:208px;
-  padding:26px 28px 22px;
+  min-height:192px;
+  padding:24px 26px 20px;
   display:flex;
   flex-direction:column;
   border-radius:16px;
@@ -585,8 +585,11 @@ body::before{
   color:var(--ink-3);
 }
 
+.mobile-br{display:none}
+
 /* ---------- 手机端自适应 ---------- */
 @media (max-width:760px){
+  .mobile-br{display:block}
   .nav-inner{padding:0 16px;height:52px;gap:10px}
   .brand-text{display:none}
   .nav-links a{font-size:13px;padding:0 8px}
@@ -641,7 +644,7 @@ body::before{
   <!-- Hero -->
   <section class="hero">
     <p class="hero-eyebrow">个人数字空间 · GUOJUNCHEN</p>
-    <h1>记录生活，也收藏<span class="gold-shimmer">光影与星辰</span>。</h1>
+    <h1>记录生活，<br class="mobile-br">也收藏<span class="gold-shimmer">光影与星辰</span>。</h1>
     <div class="hero-rule" aria-hidden="true"></div>
     <p class="hero-lead">理财账本、私人影单，与用代码点亮的节日光影。</p>
   </section>

@@ -926,29 +926,33 @@
       ? summaryInnerHTML(window.MOVIE_SUMMARIES[m.imdbId]) : '';
 
     return '<div class="detail">' +
-      '<button class="detail-poster" type="button" data-zoom-poster aria-label="查看大图海报：' + esc(m.title) + '" title="点击查看原图海报">' +
-        pictureHTML(m.poster, 'alt="' + esc(m.title) + ' 海报" decoding="async" fetchpriority="high" width="' + ((m.thumbW || 240) * 2) + '" height="' + ((m.thumbH || 360) * 2) + '"') +
-        '<span class="detail-poster-zoom" aria-hidden="true">' +
-          '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5M11 8v6M8 11h6"/></svg>' +
-        '</span>' +
-      '</button>' +
-      '<div class="detail-head">' +
-        '<p class="detail-kicker">' + m.year + ' · ' + esc(m._countries.join(' / ')) + '</p>' +
-        '<h2 id="detailTitle">' + esc(m.title) + '</h2>' +
-        (m.aka ? '<p class="detail-aka">又名：' + esc(m.aka) + '</p>' : '') +
-        '<div class="rate-row">' +
-          rateHTML('豆瓣', m.douban.score ? m.douban.score.toFixed(1) : null, dbCount) +
-          rateHTML('IMDb', m.imdb.score ? m.imdb.score.toFixed(1) : null, imCount) +
-          rateHTML('烂番茄', m.rt != null ? m.rt + '%' : null, narrow ? '' : 'Tomatometer', '无评分') +
-        '</div>' +
-      '</div>' +
-      '<div class="detail-extra">' +
+      '<div class="detail-left">' +
+        '<button class="detail-poster" type="button" data-zoom-poster aria-label="查看大图海报：' + esc(m.title) + '" title="点击查看原图海报">' +
+          pictureHTML(m.poster, 'alt="' + esc(m.title) + ' 海报" decoding="async" fetchpriority="high" width="' + ((m.thumbW || 240) * 2) + '" height="' + ((m.thumbH || 360) * 2) + '"') +
+          '<span class="detail-poster-zoom" aria-hidden="true">' +
+            '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5M11 8v6M8 11h6"/></svg>' +
+          '</span>' +
+        '</button>' +
         '<div class="detail-summary-slot" id="detailSummarySlot" data-imdb="' + esc(m.imdbId || '') + '">' + initSummary + '</div>' +
-        '<dl class="spec">' + specs.map(function (r) {
-          return '<div class="spec-row' + (r[2] ? ' is-meta' : '') + '"><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>';
-        }).join('') + '</dl>' +
-        '<div class="detail-links">' + links + '</div>' +
-        relatedHTML +
+      '</div>' +
+      '<div class="detail-right">' +
+        '<div class="detail-head">' +
+          '<p class="detail-kicker">' + m.year + ' · ' + esc(m._countries.join(' / ')) + '</p>' +
+          '<h2 id="detailTitle">' + esc(m.title) + '</h2>' +
+          (m.aka ? '<p class="detail-aka">又名：' + esc(m.aka) + '</p>' : '') +
+          '<div class="rate-row">' +
+            rateHTML('豆瓣', m.douban.score ? m.douban.score.toFixed(1) : null, dbCount) +
+            rateHTML('IMDb', m.imdb.score ? m.imdb.score.toFixed(1) : null, imCount) +
+            rateHTML('烂番茄', m.rt != null ? m.rt + '%' : null, narrow ? '' : 'Tomatometer', '无评分') +
+          '</div>' +
+        '</div>' +
+        '<div class="detail-extra">' +
+          '<dl class="spec">' + specs.map(function (r) {
+            return '<div class="spec-row' + (r[2] ? ' is-meta' : '') + '"><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>';
+          }).join('') + '</dl>' +
+          '<div class="detail-links">' + links + '</div>' +
+          relatedHTML +
+        '</div>' +
       '</div>' +
     '</div>';
   }

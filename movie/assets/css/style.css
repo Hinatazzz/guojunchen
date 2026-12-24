@@ -1215,16 +1215,21 @@ kbd {
 .detail {
   display: grid;
   grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  grid-template-areas:
-    "poster head"
-    "poster extra";
   column-gap: clamp(20px, 3vw, 34px);
   row-gap: 0;
+  align-items: start;
   padding: clamp(20px, 3vw, 34px);
 }
+.detail-left {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.detail-right {
+  min-width: 0;
+}
 .detail-poster {
-  grid-area: poster;
   position: relative;
   display: block;
   width: 100%;
@@ -1263,8 +1268,8 @@ kbd {
 .detail-poster-zoom svg { width: 16px; height: 16px; }
 .detail-poster:hover .detail-poster-zoom { opacity: 1; transform: scale(1.06); background: rgba(5, 6, 10, .9); }
 
-.detail-head { grid-area: head; min-width: 0; }
-.detail-extra { grid-area: extra; min-width: 0; }
+.detail-head { min-width: 0; }
+.detail-extra { min-width: 0; }
 
 .detail-kicker { font-size: 12px; letter-spacing: .22em; color: var(--accent); font-weight: 600; margin-bottom: 8px; }
 .detail h2 { font-family: var(--font-serif); font-size: clamp(26px, 3.6vw, 38px); margin-bottom: 6px; padding-right: 46px; }
@@ -1285,15 +1290,15 @@ kbd {
 .rate.is-empty { opacity: .5; }
 .rate.is-empty b { font-size: 15px; font-weight: 400; }
 
-/* 剧情简介 */
+/* 剧情简介（桌面端位于左列海报正下方，充分利用左侧纵向空间） */
 .detail-summary-slot:empty { display: none; }
 .detail-summary {
-  margin-bottom: 20px;
+  margin-bottom: 0;
   padding: 13px 15px;
   background: color-mix(in srgb, var(--surface-2) 78%, transparent);
   border: 1px solid var(--line);
   border-left: 2px solid var(--cyan);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 .detail-summary-head {
   display: flex;
@@ -1310,14 +1315,14 @@ kbd {
 }
 .detail-summary-label::before { content: "// "; color: var(--magenta); opacity: .85; }
 .detail-summary-text {
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.72;
   color: var(--text-2);
 }
 .detail-summary-text p + p { margin-top: 7px; }
 .detail-summary-text.is-clamped {
   display: -webkit-box;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 7;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -1472,22 +1477,29 @@ kbd {
 .related-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
+  align-items: end;
 }
 .related-item {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
   text-align: left;
   cursor: pointer;
 }
-.related-item img {
+.related-item picture {
+  display: block;
   width: 100%;
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
+}
+.related-item img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
   border-radius: 7px;
   background: var(--surface-2);
   transition: transform .22s ease;
@@ -1642,18 +1654,25 @@ body.is-locked { overflow: hidden; overscroll-behavior: none; }
   .sheet-handle { display: block; }
   .modal-close { top: 16px; right: 12px; width: 44px; height: 44px; }
 
-  /* 详情：上部左海报+右片名评分，下部剧情简介/规格/外链/相似影片全宽铺开 */
+  /* 详情：窄屏使用 display:contents 拆平左右两列，上部左海报+右片名评分，下部全宽剧情简介与规格 */
   .detail {
     grid-template-columns: 116px minmax(0, 1fr);
-    grid-template-rows: auto auto;
+    grid-template-rows: auto auto auto;
     grid-template-areas:
       "poster head"
+      "summary summary"
       "extra extra";
     column-gap: 14px;
-    row-gap: 16px;
+    row-gap: 14px;
     align-items: start;
     padding: 4px 16px 26px;
   }
+  .detail-left, .detail-right { display: contents; }
+  .detail-poster { grid-area: poster; }
+  .detail-head { grid-area: head; }
+  .detail-summary-slot { grid-area: summary; }
+  .detail-extra { grid-area: extra; }
+  .detail-summary-text.is-clamped { -webkit-line-clamp: 4; }
   .detail-poster {
     max-width: none;
     margin: 0;
@@ -1862,7 +1881,9 @@ body.is-locked { overflow: hidden; overscroll-behavior: none; }
   .hero-stats b { font-size: 20px; }
   .hero-strip { margin-top: 24px; }
   .modal-panel { max-height: 96dvh; }
-  .detail { grid-template-columns: 160px 1fr; grid-template-areas: "poster head" "poster extra"; padding: 16px; }
+  .detail { grid-template-columns: 160px 1fr; padding: 16px; }
+  .detail-left { display: flex; }
+  .detail-right { display: block; }
   .detail-poster { max-width: none; }
 }
 

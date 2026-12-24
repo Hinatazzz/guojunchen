@@ -1245,8 +1245,8 @@ html[data-theme="dark"] .hero h1::after {
 @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 .ranking-card { padding: 22px; min-width: 0; overflow: hidden; }
-.ranking-tabs { display: inline-flex; gap: 6px; margin-bottom: 16px; }
-.ranking-tabs .tab { border: 1px solid var(--line); }
+.ranking-tabs { display: inline-flex; gap: 6px; margin-bottom: 16px; max-width: 100%; }
+.ranking-tabs .tab { border: 1px solid var(--line); white-space: nowrap; }
 .ranking-tabs .tab.is-active { border-color: var(--accent-deep); }
 
 .ranking { display: grid; gap: 2px; min-width: 0; }
@@ -1384,8 +1384,13 @@ kbd {
 .dark-scroll {
   overflow-y: auto;
   scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: var(--sb-thumb) var(--sb-track);
+}
+/* Firefox 走标准属性；Chromium/Safari 走下方 ::-webkit-scrollbar 以呈现无箭头 6px 圆角胶囊 */
+@supports not selector(::-webkit-scrollbar) {
+  .dark-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb-thumb) var(--sb-track);
+  }
 }
 .dark-scroll::-webkit-scrollbar {
   width: var(--sb-size);

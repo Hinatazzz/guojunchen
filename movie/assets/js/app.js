@@ -2255,7 +2255,14 @@
       .slice(0, 12);
 
     Promise.all(showcase.map(function (m) { return loadCanvasImage(m.thumb); })).then(function (imgs) {
-      var W = 960, H = 1280;
+      var cols = 4, gapX = 20, gapY = 20;
+      var W = 960;
+      var gridW = W - 124;
+      var cellW = Math.floor((gridW - gapX * (cols - 1)) / cols);
+      var cellH = Math.round(cellW * 1.18);
+      var startGridY = 414;
+      var rows = Math.max(1, Math.ceil(showcase.length / cols));
+      var H = startGridY + rows * cellH + (rows - 1) * gapY + 148;
       var canvas = document.createElement('canvas');
       canvas.width = W;
       canvas.height = H;
@@ -2337,16 +2344,10 @@
         tagX += tw + 10;
       });
 
-      // 代表海报拼图（4 列 × 最多 3 行）
+      // 代表海报拼图（4 列 × 1~3 行，画布高度已按行数自适应）
       ctx.font = '600 17px ' + fontMono;
       ctx.fillStyle = '#b8cbe0';
       ctx.fillText(count > 0 ? '// 共同看过的高分代表作' : '// 站长高分私藏推荐（点选打卡生成专属战报）', 62, 390);
-
-      var cols = 4, gapX = 20, gapY = 20;
-      var gridW = W - 124;
-      var cellW = Math.floor((gridW - gapX * (cols - 1)) / cols);
-      var cellH = Math.round(cellW * 1.18);
-      var startGridY = 414;
 
       showcase.forEach(function (m, idx) {
         var col = idx % cols;

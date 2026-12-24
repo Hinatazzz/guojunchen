@@ -122,7 +122,7 @@
     }
   }
 
-  /* ---------- 3.5 全屏影院背景：左右双翼胶片慢流 + 中央一整张高清大海报呼吸轮换 ---------- */
+  /* ---------- 3.5 全屏影院背景：中间双大海报（错峰轮播）+ 左右双翼胶片慢流 ---------- */
   var ambientMounted = false;
   var ambientTimer = null;
   function renderAmbientPosters() {
@@ -131,11 +131,11 @@
     if (!host) return;
     ambientMounted = true;
 
-    // 精选豆瓣高分经典片单：前 20 部供中央巨幅大海报轮播，前 36 部供左右双翼慢流
+    // 精选豆瓣高分经典片单：前 24 部供中央双巨幕大海报错峰轮播，前 36 部供左右双翼慢流
     var sorted = MOVIES.slice().sort(function (a, b) {
       return (b.douban.score || 0) - (a.douban.score || 0);
     });
-    var heroPool = sorted.slice(0, 20);
+    var heroPool = sorted.slice(0, 24);
     var wingPool = sorted.slice(0, 36);
 
     var cols = [[], [], [], []];
@@ -156,39 +156,68 @@
 
     host.innerHTML =
       '<div class="ambient-center" id="ambientCenter">' +
-        '<div class="ambient-hero-slide" data-slide="0"></div>' +
-        '<div class="ambient-hero-slide" data-slide="1"></div>' +
+        '<div class="ambient-stage is-left-stage" data-stage="0">' +
+          '<div class="ambient-hero-slide" data-slide="0"></div>' +
+          '<div class="ambient-hero-slide" data-slide="1"></div>' +
+        '</div>' +
+        '<div class="ambient-stage is-right-stage" data-stage="1">' +
+          '<div class="ambient-hero-slide" data-slide="0"></div>' +
+          '<div class="ambient-hero-slide" data-slide="1"></div>' +
+        '</div>' +
       '</div>' +
       '<div class="ambient-wing is-left">' + colHTML(cols[0], false, -18) + colHTML(cols[1], true, -64) + '</div>' +
       '<div class="ambient-wing is-right">' + colHTML(cols[2], true, -42) + colHTML(cols[3], false, -95) + '</div>';
 
-    // 中央一整张高清大海报双缓冲交叉淡入淡出轮播（每 12 秒优雅切换）
-    var slides = $$('.ambient-hero-slide', host);
-    var activeSlot = 0;
-    var filmIdx = Math.floor(Math.random() * Math.min(8, heroPool.length));
+    // 中央双大海报独立双缓冲槽位，错峰每 7 秒交替切换其中一张（两张绝不同片）
+    var stageEls = $$('.ambient-stage', host);
+    var stageSlides = stageEls.map(function (st) { return $$('.ambient-hero-slide', st); });
+    var activeSlots = [0, 0];
+    var shownIdx = [
+      Math.floor(Math.random() * Math.min(6, heroPool.length)),
+      0
+    ];
+    shownIdx[1] = (shownIdx[0] + Math.floor(heroPool.length / 2)) % heroPool.length;
+    var cursor = (shownIdx[0] + 1) % heroPool.length;
+    var turn = 0;
 
-    function showHeroSlide(movie) {
-      var nextSlot = 1 - activeSlot;
-      var el = slides[nextSlot];
-      var prev = slides[activeSlot];
-      if (!el || !movie) return;
-      el.innerHTML = pictureHTML(movie.poster, 'alt="" decoding="async" fetchpriority="low"');
-      el.classList.remove('is-active');
-      void el.offsetWidth; // 强制重排以平滑触发过渡与缓慢微缩放
-      el.classList.add('is-active');
-      if (prev) prev.classList.remove('is-active');
-      activeSlot = nextSlot;
+    function pickNextIndex(avoidIdx) {
+      for (var tries = 0; tries < heroPool.length; tries++) {
+        var cand = cursor;
+        cursor = (cursor + 1) % heroPool.length;
+        if (cand !== avoidIdx && cand !== shownIdx[0] && cand !== shownIdx[1]) return cand;
+      }
+      return (avoidIdx + 1) % heroPool.length;
     }
 
-    showHeroSlide(heroPool[filmIdx]);
+    function showStageSlide(stageIdx, poolIdx) {
+      var slides = stageSlides[stageIdx];
+      var movie = heroPool[poolIdx];
+      if (!slides || !slides.length || !movie) return;
+      var prevSlot = activeSlots[stageIdx];
+      var nextSlot = 1 - prevSlot;
+      var el = slides[nextSlot];
+      var prev = slides[prevSlot];
+      el.innerHTML = pictureHTML(movie.poster, 'alt="" decoding="async" fetchpriority="low"');
+      el.classList.remove('is-active');
+      void el.offsetWidth;
+      el.classList.add('is-active');
+      if (prev) prev.classList.remove('is-active');
+      activeSlots[stageIdx] = nextSlot;
+      shownIdx[stageIdx] = poolIdx;
+    }
+
+    showStageSlide(0, shownIdx[0]);
+    showStageSlide(1, shownIdx[1]);
 
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!reduce && heroPool.length > 1) {
+    if (!reduce && heroPool.length > 2) {
       ambientTimer = setInterval(function () {
         if (document.hidden) return;
-        filmIdx = (filmIdx + 1) % heroPool.length;
-        showHeroSlide(heroPool[filmIdx]);
-      }, 12000);
+        var sIdx = turn;
+        turn = 1 - turn;
+        var other = shownIdx[1 - sIdx];
+        showStageSlide(sIdx, pickNextIndex(other));
+      }, 7000);
     }
   }
   function stat(label, value, unit) {

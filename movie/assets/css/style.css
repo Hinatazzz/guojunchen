@@ -179,15 +179,34 @@ main, .site-footer { position: relative; z-index: 1; }
   .ambient-posters { display: block; }
 }
 
-/* 中央一整张巨幅高清大海报（双层平滑交叉淡入淡出 + 四周柔焦羽化） */
+/* 中央双子巨幅高清大海报（左右两张并排填满中央主体宽，彼此与外侧柔和羽化，错峰慢轮换） */
 .ambient-center {
   position: absolute;
   inset: 0;
+  width: min(1720px, 88vw);
+  height: 100%;
+  margin: 0 auto;
   display: grid;
-  place-items: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
   overflow: hidden;
-  -webkit-mask-image: radial-gradient(ellipse 62% 82% at 50% 50%, rgba(0, 0, 0, .96) 28%, rgba(0, 0, 0, .58) 64%, transparent 96%);
-  mask-image: radial-gradient(ellipse 62% 82% at 50% 50%, rgba(0, 0, 0, .96) 28%, rgba(0, 0, 0, .58) 64%, transparent 96%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, .86) 11%, #000 24%, #000 76%, rgba(0, 0, 0, .86) 89%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, .86) 11%, #000 24%, #000 76%, rgba(0, 0, 0, .86) 89%, transparent 100%);
+}
+.ambient-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+/* 两张大海报接缝处极其柔和的互相羽化过渡，消除硬拼接线 */
+.ambient-stage.is-left-stage {
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 88%, rgba(0, 0, 0, .25) 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 88%, rgba(0, 0, 0, .25) 100%);
+}
+.ambient-stage.is-right-stage {
+  -webkit-mask-image: linear-gradient(to left, #000 0%, #000 88%, rgba(0, 0, 0, .25) 100%);
+  mask-image: linear-gradient(to left, #000 0%, #000 88%, rgba(0, 0, 0, .25) 100%);
 }
 .ambient-hero-slide {
   position: absolute;
@@ -197,26 +216,30 @@ main, .site-footer { position: relative; z-index: 1; }
   justify-content: center;
   opacity: 0;
   transform: scale(1.01);
-  transition: opacity 2.6s ease, transform 14s linear;
+  transition: opacity 2.6s ease, transform 16s linear;
   will-change: opacity, transform;
 }
 .ambient-hero-slide.is-active {
-  opacity: .22;
-  transform: scale(1.07);
+  opacity: .21;
+  transform: scale(1.06);
 }
 html[data-theme="light"] .ambient-hero-slide.is-active {
   opacity: .14;
 }
 .ambient-hero-slide img {
-  height: 108vh;
-  width: auto;
-  max-width: min(1240px, 76vw);
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  border-radius: 14px;
-  filter: blur(1.8px) saturate(.82) brightness(.72) contrast(1.06);
+  object-position: center 22%;
+  filter: blur(1.8px) saturate(.80) brightness(.72) contrast(1.05);
 }
 html[data-theme="light"] .ambient-hero-slide img {
-  filter: blur(2px) saturate(.74) brightness(.96);
+  filter: blur(2px) saturate(.72) brightness(.96);
+}
+@media (max-width: 1080px) {
+  .ambient-center { grid-template-columns: 1fr; width: 100vw; }
+  .ambient-stage.is-right-stage { display: none; }
+  .ambient-stage.is-left-stage { -webkit-mask-image: none; mask-image: none; }
 }
 
 /* 左右双翼半透明电影胶片竖向慢流（大屏填充两侧，平滑过渡到中央大海报） */

@@ -784,8 +784,11 @@
         '<span class="rank-num">' + (i + 1) + '</span>' +
         pictureHTML(m.thumb, 'alt="" loading="lazy" decoding="async" fetchpriority="low" width="44" height="66"') +
         '<span class="rank-info">' +
-          '<span class="rank-title">' + esc(m.title) + '</span>' +
-          '<span class="rank-sub">' + m.year + ' · ' + esc(m._directors.join(' / ')) + '</span>' +
+          '<span class="rank-title-row">' +
+            '<span class="rank-title">' + esc(m.title) + '</span>' +
+            '<span class="rank-year">' + m.year + '</span>' +
+          '</span>' +
+          '<span class="rank-sub">' + esc(m._directors.join(' / ')) + '</span>' +
         '</span>' +
         '<span class="rank-score">' + fmt(m) + '</span>' +
       '</li>';

@@ -67,9 +67,9 @@
     }
   } catch (e) {}
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=cyber22">
+<link rel="stylesheet" href="assets/css/style.css?v=cyber23">
 <script defer src="assets/js/data.js?v=102b"></script>
-<script defer src="assets/js/app.js?v=cyber19"></script>
+<script defer src="assets/js/app.js?v=cyber20"></script>
 </head>
 <body>
 
@@ -156,7 +156,7 @@
     <div class="toolbar" role="region" aria-label="筛选与排序">
       <div class="search-box">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input type="search" id="searchInput" placeholder="搜片名 / 导演 / 演员 / 又名" autocomplete="off" aria-label="搜索影片">
+        <input type="search" id="searchInput" placeholder="搜片名 / 导演 / 演员 / 又名（/ 或 Ctrl+K）" autocomplete="off" aria-label="搜索影片">
         <button class="clear-btn" id="searchClear" type="button" aria-label="清空搜索" hidden>×</button>
       </div>
 
@@ -191,6 +191,27 @@
     <div class="quick-filters" id="quickFilters" role="group" aria-label="快捷筛选">
       <button class="quick-pill" type="button" data-quick="db9" aria-pressed="false">豆瓣 9 分+</button>
       <button class="quick-pill" type="button" data-quick="rt" aria-pressed="false">有烂番茄评分</button>
+      <button class="quick-pill share-filter-btn" id="shareFilterBtn" type="button" hidden>分享当前片单 ↗</button>
+    </div>
+
+    <!-- 「我也看过」重合度统计与待补片单栏 -->
+    <div class="seen-bar" id="seenBar" aria-label="观影重合度统计">
+      <div class="seen-summary">
+        <div class="seen-stat-line">
+          <span class="seen-dot" aria-hidden="true"></span>
+          <span class="seen-text" id="seenText">你与站长看过相同影片 <b>0 / 102</b>（0%）</span>
+        </div>
+        <div class="seen-progress" aria-hidden="true"><span class="seen-progress-fill" id="seenProgressFill"></span></div>
+      </div>
+      <div class="seen-actions">
+        <div class="seen-filter-group" role="group" aria-label="按观影记录筛选">
+          <button class="seen-tab is-active" type="button" data-seen-filter="all" aria-pressed="true">全部</button>
+          <button class="seen-tab" type="button" data-seen-filter="watched" aria-pressed="false">我看过 <em id="seenWatchedCount">0</em></button>
+          <button class="seen-tab" type="button" data-seen-filter="unwatched" aria-pressed="false">待补 <em id="seenUnwatchedCount">102</em></button>
+        </div>
+        <button class="seen-poster-btn" id="seenShareBtn" type="button">生成重合度战报</button>
+        <button class="seen-clear-btn" id="seenClearBtn" type="button" hidden>清空</button>
+      </div>
     </div>
 
     <div class="filter-chips" id="activeFilters" aria-live="polite"></div>
@@ -248,7 +269,7 @@
       <a href="#people" data-open-drawer="people">影人</a>
       <a href="#insight" data-open-drawer="insight">洞察 · 评分榜</a>
     </nav>
-    <p class="footer-note">评分数据来自豆瓣、IMDb、烂番茄，仅供个人参考。版权归各自权利人所有。</p>
+    <p class="footer-note">评分数据来自豆瓣、IMDb、烂番茄，仅供个人参考。快捷键：<kbd>/</kbd> 或 <kbd>Ctrl+K</kbd> 搜片 · <kbd>R</kbd> 随机抽片 · <kbd>←</kbd><kbd>→</kbd> 切换 · <kbd>Esc</kbd> 关闭。</p>
   </div>
 </footer>
 
@@ -368,6 +389,31 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
   </button>
   <figure class="lightbox-stage" id="lightboxStage" data-lb-close></figure>
+</div>
+
+<!-- ============ 霓虹分享长图预览弹窗 ============ -->
+<div class="share-modal" id="shareModal" role="dialog" aria-modal="true" aria-label="分享卡片预览" hidden>
+  <div class="share-backdrop" data-share-close></div>
+  <div class="share-panel dark-scroll" role="document">
+    <header class="share-header">
+      <div class="share-title-wrap">
+        <span class="share-kicker">SHARE CARD</span>
+        <h3 id="shareModalTitle">霓虹分享卡片</h3>
+      </div>
+      <button class="drawer-close" type="button" data-share-close aria-label="关闭分享预览">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+    <div class="share-stage">
+      <p class="share-loading" id="shareLoading">正在渲染高清分享图…</p>
+      <img class="share-preview" id="sharePreview" alt="霓虹电影分享卡片预览" hidden>
+    </div>
+    <footer class="share-footer">
+      <button class="btn btn-primary" id="shareDownloadBtn" type="button">下载 PNG 长图</button>
+      <button class="btn btn-ghost" id="shareCopyImgBtn" type="button">复制图片</button>
+      <span class="share-tip">手机端可直接长按图片保存</span>
+    </footer>
+  </div>
 </div>
 
 <button class="back-top" id="backTop" type="button" aria-label="回到顶部">

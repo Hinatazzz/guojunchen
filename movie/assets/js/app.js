@@ -259,10 +259,219 @@
     db9: false,
     hasRt: false,
     person: null,
+    seen: 'all',
     page: 1
   };
   var lastGridCols = 0;
   var filtered = [];
+  var suppressingUrlSync = false;
+
+  /* ---------- 4.1 「我也看过」纯前端打卡与重合度统计 ---------- */
+  var SEEN_STORAGE_KEY = 'movie-seen-v1';
+  var seenMap = {};
+  var clearConfirmTimer = null;
+
+  function movieKey(m) {
+    return (m && (m.imdbId || m.title)) || '';
+  }
+
+  function loadSeen() {
+    seenMap = {};
+    try {
+      var raw = localStorage.getItem(SEEN_STORAGE_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(arr)) {
+        arr.forEach(function (k) {
+          if (typeof k === 'string' && k) seenMap[k] = true;
+        });
+      }
+    } catch (e) {}
+  }
+
+  function saveSeen() {
+    try {
+      localStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify(Object.keys(seenMap)));
+    } catch (e) {}
+  }
+
+  function isSeenMovie(m) {
+    return !!seenMap[movieKey(m)];
+  }
+
+  function getSeenMovies() {
+    return MOVIES.filter(isSeenMovie);
+  }
+
+  function syncSeenUI() {
+    var total = MOVIES.length;
+    var watched = getSeenMovies().length;
+    var unwatched = Math.max(0, total - watched);
+    var pct = total ? Math.round((watched / total) * 100) : 0;
+
+    var textEl = $('#seenText');
+    if (textEl) {
+      textEl.innerHTML = '你与站长看过相同影片 <b>' + watched + ' / ' + total + '</b>（' + pct + '%）';
+    }
+    var fill = $('#seenProgressFill');
+    if (fill) fill.style.width = pct + '%';
+    var wc = $('#seenWatchedCount');
+    if (wc) wc.textContent = String(watched);
+    var uc = $('#seenUnwatchedCount');
+    if (uc) uc.textContent = String(unwatched);
+    var clearBtn = $('#seenClearBtn');
+    if (clearBtn) clearBtn.hidden = watched === 0;
+
+    $$('[data-seen-filter]').forEach(function (btn) {
+      var on = btn.getAttribute('data-seen-filter') === state.seen;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+
+    $$('[data-toggle-seen]').forEach(function (el) {
+      var k = el.getAttribute('data-toggle-seen');
+      var on = !!seenMap[k];
+      el.classList.toggle('is-seen', on);
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+      el.setAttribute('title', on ? '已标记看过（点击取消）' : '标记为我看过');
+    });
+
+    var detailSeen = $('[data-detail-seen]');
+    if (detailSeen) {
+      var dk = detailSeen.getAttribute('data-detail-seen');
+      var don = !!seenMap[dk];
+      detailSeen.classList.toggle('is-seen', don);
+      detailSeen.setAttribute('aria-pressed', don ? 'true' : 'false');
+      detailSeen.innerHTML = (don ? '已看过 ✓' : '我也看过') +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>';
+    }
+  }
+
+  function toggleSeenByKey(key, movieTitle) {
+    if (!key) return;
+    if (seenMap[key]) {
+      delete seenMap[key];
+      showToast('已取消看过：' + (movieTitle || '影片'));
+    } else {
+      seenMap[key] = true;
+      var cnt = getSeenMovies().length;
+      showToast('已打卡看过（' + cnt + '/' + MOVIES.length + '）');
+    }
+    saveSeen();
+    syncSeenUI();
+    if (state.seen !== 'all') {
+      refresh('replace');
+    }
+  }
+
+  /* ---------- 4.2 URL Query 双向同步（支持分享筛选片单与前进/后退） ---------- */
+  var VALID_SORTS = ['date-asc', 'date-desc', 'douban-desc', 'imdb-desc', 'rt-desc', 'runtime-desc', 'title-asc'];
+
+  function hasActiveFilter() {
+    return !!(
+      state.q.trim() ||
+      state.decade !== 'all' ||
+      state.genre !== 'all' ||
+      state.country !== 'all' ||
+      state.sort !== 'date-asc' ||
+      state.db9 ||
+      state.hasRt ||
+      state.person ||
+      state.seen !== 'all'
+    );
+  }
+
+  function buildFilterSearch() {
+    if (!window.URLSearchParams) return '';
+    var p = new URLSearchParams();
+    var q = state.q.trim();
+    if (q) p.set('q', q);
+    if (state.decade !== 'all') p.set('decade', state.decade + 's');
+    if (state.genre !== 'all') p.set('genre', state.genre);
+    if (state.country !== 'all') p.set('country', state.country);
+    if (state.sort && state.sort !== 'date-asc') p.set('sort', state.sort);
+    if (state.db9) p.set('db9', '1');
+    if (state.hasRt) p.set('rt', '1');
+    if (state.seen !== 'all') p.set('seen', state.seen);
+    if (state.person && state.person.name) {
+      p.set(state.person.type === 'director' ? 'director' : 'cast', state.person.name);
+    }
+    var s = p.toString();
+    return s ? '?' + s : '';
+  }
+
+  function syncUrlQuery(mode) {
+    if (suppressingUrlSync || !window.history || !window.URLSearchParams) return;
+    var nextSearch = buildFilterSearch();
+    if (nextSearch === (location.search || '')) return;
+    var nextUrl = location.pathname + nextSearch + (location.hash || '');
+    try {
+      if (mode === 'push') {
+        history.pushState(null, '', nextUrl);
+      } else {
+        history.replaceState(null, '', nextUrl);
+      }
+    } catch (e) {}
+  }
+
+  function readStateFromUrl() {
+    state.q = '';
+    state.decade = 'all';
+    state.genre = 'all';
+    state.country = 'all';
+    state.sort = 'date-asc';
+    state.db9 = false;
+    state.hasRt = false;
+    state.person = null;
+    state.seen = 'all';
+    state.page = 1;
+
+    if (window.URLSearchParams && location.search) {
+      var p = new URLSearchParams(location.search);
+      var q = p.get('q');
+      if (q) state.q = q;
+
+      var dec = p.get('decade');
+      if (dec) {
+        var decNum = Number(String(dec).replace(/s$/i, ''));
+        if (DECADES.indexOf(decNum) >= 0) state.decade = String(decNum);
+      }
+      var genre = p.get('genre');
+      if (genre && GENRES.some(function (g) { return g.name === genre; })) {
+        state.genre = genre;
+      }
+      var country = p.get('country');
+      if (country && COUNTRIES.some(function (c) { return c.name === country; })) {
+        state.country = country;
+      }
+      var sort = p.get('sort');
+      if (sort === 'rating') sort = 'douban-desc';
+      if (sort && VALID_SORTS.indexOf(sort) >= 0) state.sort = sort;
+
+      if (p.get('db9') === '1' || p.get('db9') === 'true') state.db9 = true;
+      if (p.get('rt') === '1' || p.get('rt') === 'true') state.hasRt = true;
+
+      var seen = p.get('seen');
+      if (seen === 'watched' || seen === 'unwatched') state.seen = seen;
+
+      var dir = p.get('director');
+      var cast = p.get('cast');
+      if (dir) state.person = { name: dir, type: 'director' };
+      else if (cast) state.person = { name: cast, type: 'cast' };
+    }
+
+    var inp = $('#searchInput');
+    if (inp) inp.value = state.q;
+    var clr = $('#searchClear');
+    if (clr) clr.hidden = !state.q;
+    var ds = $('#decadeSelect');
+    if (ds) ds.value = state.decade;
+    var gs = $('#genreSelect');
+    if (gs) gs.value = state.genre;
+    var cs = $('#countrySelect');
+    if (cs) cs.value = state.country;
+    var ss = $('#sortSelect');
+    if (ss) ss.value = state.sort;
+  }
 
   function getGridCols() {
     var grid = $('#grid');
@@ -308,6 +517,8 @@
       if (state.country !== 'all' && m._countries.indexOf(state.country) < 0) return false;
       if (state.db9 && (m.douban.score || 0) < 9) return false;
       if (state.hasRt && m.rt == null) return false;
+      if (state.seen === 'watched' && !isSeenMovie(m)) return false;
+      if (state.seen === 'unwatched' && isSeenMovie(m)) return false;
       if (state.person) {
         var pool = state.person.type === 'director' ? m._directors : m._cast;
         if (pool.indexOf(state.person.name) < 0) return false;
@@ -331,11 +542,14 @@
 
   function cardHTML(m) {
     var score = m.douban.score ? '<i>豆</i>' + m.douban.score.toFixed(1) : '';
+    var key = movieKey(m);
+    var seen = !!seenMap[key];
     return (
       '<button class="movie-card" type="button" data-idx="' + m._i + '" aria-label="' + esc(m.title) + '，' + m.year + ' 年，豆瓣 ' + (m.douban.score || '暂无') + ' 分">' +
         '<div class="poster">' +
           pictureHTML(m.thumb, 'alt="《' + esc(m.title) + '》电影海报" loading="lazy" decoding="async" width="' + (m.thumbW || 240) + '" height="' + (m.thumbH || 360) + '"') +
           (score ? '<span class="poster-badge">' + score + '</span>' : '') +
+          '<span class="card-seen-btn' + (seen ? ' is-seen' : '') + '" role="button" tabindex="0" data-toggle-seen="' + esc(key) + '" data-seen-title="' + esc(m.title) + '" aria-pressed="' + (seen ? 'true' : 'false') + '" aria-label="' + (seen ? '取消看过' : '标记看过') + '《' + esc(m.title) + '》" title="' + (seen ? '已标记看过（点击取消）' : '标记为我看过') + '">✓</span>' +
           '<span class="poster-year">' + m.year + '</span>' +
         '</div>' +
         '<div class="movie-meta">' +
@@ -383,6 +597,8 @@
     if (state.country !== 'all') chips.push({ key: 'country', label: '地区：' + state.country });
     if (state.db9) chips.push({ key: 'db9', label: '豆瓣 9 分+' });
     if (state.hasRt) chips.push({ key: 'rt', label: '有烂番茄评分' });
+    if (state.seen === 'watched') chips.push({ key: 'seen', label: '只看我看过的' });
+    if (state.seen === 'unwatched') chips.push({ key: 'seen', label: '待补片单（未看）' });
     if (state.person) {
       chips.push({ key: 'person', label: (state.person.type === 'director' ? '导演：' : '演员：') + state.person.name });
     }
@@ -390,6 +606,8 @@
       return '<span class="chip">' + esc(c.label) +
         '<button type="button" data-clear="' + c.key + '" aria-label="移除筛选 ' + esc(c.label) + '">×</button></span>';
     }).join('');
+    var shareBtn = $('#shareFilterBtn');
+    if (shareBtn) shareBtn.hidden = !hasActiveFilter();
   }
 
   function syncQuickPills() {
@@ -401,11 +619,15 @@
     });
   }
 
-  function refresh() {
+  function refresh(urlMode) {
     applyFilters();
     syncQuickPills();
+    syncSeenUI();
     renderChips();
     renderGrid();
+    if (urlMode !== 'none') {
+      syncUrlQuery(urlMode || 'push');
+    }
   }
 
   function resetFilters() {
@@ -413,16 +635,19 @@
     state.decade = 'all';
     state.genre = 'all';
     state.country = 'all';
+    state.sort = 'date-asc';
     state.db9 = false;
     state.hasRt = false;
     state.person = null;
+    state.seen = 'all';
     state.page = 1;
     $('#searchInput').value = '';
     $('#searchClear').hidden = true;
     $('#decadeSelect').value = 'all';
     $('#genreSelect').value = 'all';
     $('#countrySelect').value = 'all';
-    refresh();
+    $('#sortSelect').value = 'date-asc';
+    refresh('push');
   }
 
   function bindFilters() {
@@ -433,7 +658,7 @@
       state.q = input.value;
       state.page = 1;
       clear.hidden = !input.value;
-      refresh();
+      refresh('replace');
     }, 180);
     input.addEventListener('input', onSearchInput);
     input._syncNow = function () {
@@ -441,7 +666,7 @@
       state.q = input.value;
       state.page = 1;
       clear.hidden = !input.value;
-      refresh();
+      refresh('replace');
     };
 
     clear.addEventListener('click', function () {
@@ -449,33 +674,84 @@
       state.q = '';
       state.page = 1;
       clear.hidden = true;
-      refresh();
+      refresh('push');
       input.focus();
     });
 
     $('#decadeSelect').addEventListener('change', function (e) {
-      state.decade = e.target.value; state.page = 1; refresh();
+      state.decade = e.target.value; state.page = 1; refresh('push');
     });
     $('#genreSelect').addEventListener('change', function (e) {
-      state.genre = e.target.value; state.page = 1; refresh();
+      state.genre = e.target.value; state.page = 1; refresh('push');
     });
     $('#countrySelect').addEventListener('change', function (e) {
-      state.country = e.target.value; state.page = 1; refresh();
+      state.country = e.target.value; state.page = 1; refresh('push');
     });
     $('#sortSelect').addEventListener('change', function (e) {
-      state.sort = e.target.value; state.page = 1; refresh();
+      state.sort = e.target.value; state.page = 1; refresh('push');
     });
 
     var quickBox = $('#quickFilters');
     if (quickBox) {
       quickBox.addEventListener('click', function (e) {
+        if (e.target.closest('#shareFilterBtn')) {
+          var shareUrl = location.origin + location.pathname + buildFilterSearch();
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(shareUrl).then(function () {
+              showToast('已复制当前筛选片单链接');
+            }, function () {
+              showToast('请直接复制当前地址栏链接');
+            });
+          } else {
+            showToast('请直接复制当前地址栏链接');
+          }
+          return;
+        }
         var btn = e.target.closest('[data-quick]');
         if (!btn) return;
         var k = btn.getAttribute('data-quick');
         if (k === 'db9') state.db9 = !state.db9;
         if (k === 'rt') state.hasRt = !state.hasRt;
         state.page = 1;
-        refresh();
+        refresh('push');
+      });
+    }
+
+    var seenBar = $('#seenBar');
+    if (seenBar) {
+      seenBar.addEventListener('click', function (e) {
+        var tab = e.target.closest('[data-seen-filter]');
+        if (tab) {
+          state.seen = tab.getAttribute('data-seen-filter') || 'all';
+          state.page = 1;
+          refresh('push');
+          return;
+        }
+        if (e.target.closest('#seenShareBtn')) {
+          openOverlapShareCard();
+          return;
+        }
+        var clr = e.target.closest('#seenClearBtn');
+        if (clr) {
+          if (clr.classList.contains('is-confirm')) {
+            clearTimeout(clearConfirmTimer);
+            clr.classList.remove('is-confirm');
+            clr.textContent = '清空';
+            seenMap = {};
+            saveSeen();
+            syncSeenUI();
+            if (state.seen !== 'all') refresh('replace');
+            showToast('已清空观影打卡记录');
+          } else {
+            clr.classList.add('is-confirm');
+            clr.textContent = '确认清空?';
+            clearTimeout(clearConfirmTimer);
+            clearConfirmTimer = setTimeout(function () {
+              clr.classList.remove('is-confirm');
+              clr.textContent = '清空';
+            }, 3000);
+          }
+        }
       });
     }
 
@@ -489,9 +765,10 @@
       if (key === 'country') { state.country = 'all'; $('#countrySelect').value = 'all'; }
       if (key === 'db9') state.db9 = false;
       if (key === 'rt') state.hasRt = false;
+      if (key === 'seen') state.seen = 'all';
       if (key === 'person') state.person = null;
       state.page = 1;
-      refresh();
+      refresh('push');
     });
 
     $('#resetBtn').addEventListener('click', resetFilters);
@@ -509,11 +786,52 @@
       }
     }, 200), { passive: true });
 
-    $('#grid').addEventListener('click', function (e) {
+    window.addEventListener('popstate', function () {
+      suppressingUrlSync = true;
+      readStateFromUrl();
+      refresh('none');
+      suppressingUrlSync = false;
+    });
+
+    function handleCardInteraction(e, containerSelector) {
+      var seenBtn = e.target.closest('[data-toggle-seen]');
+      if (seenBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleSeenByKey(
+          seenBtn.getAttribute('data-toggle-seen'),
+          seenBtn.getAttribute('data-seen-title')
+        );
+        return true;
+      }
       var card = e.target.closest('.movie-card');
       if (card) {
-        navList = filtered.map(function (m) { return m._i; });
+        if (containerSelector === '#grid') {
+          navList = filtered.map(function (m) { return m._i; });
+        } else {
+          navList = $$('.movie-card', $(containerSelector)).map(function (c) {
+            return Number(c.getAttribute('data-idx'));
+          });
+        }
         openDetail(Number(card.getAttribute('data-idx')));
+        return true;
+      }
+      return false;
+    }
+
+    $('#grid').addEventListener('click', function (e) {
+      handleCardInteraction(e, '#grid');
+    });
+    $('#grid').addEventListener('keydown', function (e) {
+      var seenBtn = e.target.closest('[data-toggle-seen]');
+      if (!seenBtn) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleSeenByKey(
+          seenBtn.getAttribute('data-toggle-seen'),
+          seenBtn.getAttribute('data-seen-title')
+        );
       }
     });
   }
@@ -743,12 +1061,34 @@
         appendTimelineBatch();
         return;
       }
+      var seenBtn = e.target.closest('[data-toggle-seen]');
+      if (seenBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleSeenByKey(
+          seenBtn.getAttribute('data-toggle-seen'),
+          seenBtn.getAttribute('data-seen-title')
+        );
+        return;
+      }
       var card = e.target.closest('.movie-card');
       if (card) {
         navList = $$('.movie-card', $('#timelineList')).map(function (c) {
           return Number(c.getAttribute('data-idx'));
         });
         openDetail(Number(card.getAttribute('data-idx')));
+      }
+    });
+    $('#timelineList').addEventListener('keydown', function (e) {
+      var seenBtn = e.target.closest('[data-toggle-seen]');
+      if (!seenBtn) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleSeenByKey(
+          seenBtn.getAttribute('data-toggle-seen'),
+          seenBtn.getAttribute('data-seen-title')
+        );
       }
     });
     $$('[data-tl-view]').forEach(function (btn) {
@@ -1209,7 +1549,14 @@
     if (m.runtime) specs.push(['片长', esc(cleanRuntime(m.runtime)), true]);
     if (m.imdbId) specs.push(['IMDb', '<span class="tag">' + esc(m.imdbId) + '</span>', true]);
 
+    var key = movieKey(m);
+    var seen = !!seenMap[key];
     var links = '';
+    links += '<button class="link-out is-seen-btn' + (seen ? ' is-seen' : '') + '" type="button" data-detail-seen="' + esc(key) + '" aria-pressed="' + (seen ? 'true' : 'false') + '">' +
+      (seen ? '已看过 ✓' : '我也看过') +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg></button>';
+    links += '<button class="link-out is-share-btn" type="button" data-share-movie>' +
+      '生成分享图<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>';
     if (m.imdbId) {
       links += '<a class="link-out" href="https://www.imdb.com/title/' + esc(m.imdbId) + '/" target="_blank" rel="noopener noreferrer">' +
         'IMDb 条目<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';
@@ -1303,7 +1650,7 @@
     closeLightbox();
     currentIdx = idx;
     if (push !== false) {
-      try { history.replaceState(null, '', '#film-' + m.imdbId); } catch (err) {}
+      try { history.replaceState(null, '', location.pathname + location.search + '#film-' + m.imdbId); } catch (err) {}
     }
     detailBody.innerHTML = detailHTML(m);
     if (modal.hidden) {
@@ -1377,6 +1724,20 @@
         return;
       }
 
+      var seenBtn = e.target.closest('[data-detail-seen]');
+      if (seenBtn) {
+        var mvSeen = MOVIES[currentIdx];
+        toggleSeenByKey(seenBtn.getAttribute('data-detail-seen'), mvSeen && mvSeen.title);
+        return;
+      }
+
+      var shareCardBtn = e.target.closest('[data-share-movie]');
+      if (shareCardBtn) {
+        var mvShare = MOVIES[currentIdx];
+        if (mvShare) openMovieShareCard(mvShare);
+        return;
+      }
+
       var copyBtn = e.target.closest('[data-copy-link]');
       if (copyBtn) {
         var mvCopy = MOVIES[currentIdx];
@@ -1444,6 +1805,13 @@
     $('#detailNext').addEventListener('click', function () { stepDetail(1); });
 
     document.addEventListener('keydown', function (e) {
+      if (shareModal && !shareModal.hidden) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeShareModal();
+        }
+        return;
+      }
       if (lightbox && !lightbox.hidden) {
         if (e.key === 'Escape') {
           e.preventDefault();
@@ -1535,6 +1903,535 @@
       }
     });
     panel.addEventListener('touchcancel', resetSwipe);
+  }
+
+  /* ---------- 8.5 Canvas 霓虹分享长图生成器（单片卡 + 重合度战报） ---------- */
+  var shareModal = $('#shareModal');
+  var sharePreview = $('#sharePreview');
+  var shareLoading = $('#shareLoading');
+  var shareTitle = $('#shareModalTitle');
+  var currentShareBlob = null;
+  var currentShareFilename = 'movie-share.png';
+  var lastShareFocus = null;
+
+  function loadCanvasImage(src) {
+    return new Promise(function (resolve) {
+      if (!src) { resolve(null); return; }
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { resolve(null); };
+      img.src = src;
+    });
+  }
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    var rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function wrapCanvasText(ctx, text, maxW, maxLines) {
+    var lines = [];
+    var paragraphs = String(text || '').split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    for (var p = 0; p < paragraphs.length; p++) {
+      var chars = Array.from(paragraphs[p]);
+      var line = '';
+      for (var i = 0; i < chars.length; i++) {
+        var test = line + chars[i];
+        if (ctx.measureText(test).width > maxW && line) {
+          lines.push(line);
+          line = chars[i];
+          if (lines.length >= maxLines) {
+            var last = lines[maxLines - 1];
+            while (last.length > 1 && ctx.measureText(last + '…').width > maxW) {
+              last = last.slice(0, -1);
+            }
+            lines[maxLines - 1] = last + '…';
+            return lines;
+          }
+        } else {
+          line = test;
+        }
+      }
+      if (line) {
+        lines.push(line);
+        if (lines.length >= maxLines) {
+          if (p < paragraphs.length - 1) {
+            var tail = lines[maxLines - 1];
+            while (tail.length > 1 && ctx.measureText(tail + '…').width > maxW) {
+              tail = tail.slice(0, -1);
+            }
+            lines[maxLines - 1] = tail + '…';
+          }
+          return lines;
+        }
+      }
+    }
+    return lines;
+  }
+
+  function drawCyberFrame(ctx, W, H) {
+    ctx.fillStyle = '#05060a';
+    ctx.fillRect(0, 0, W, H);
+
+    var g1 = ctx.createRadialGradient(W * 0.14, H * 0.08, 10, W * 0.14, H * 0.08, W * 0.72);
+    g1.addColorStop(0, 'rgba(0, 240, 255, 0.22)');
+    g1.addColorStop(1, 'rgba(0, 240, 255, 0)');
+    ctx.fillStyle = g1;
+    ctx.fillRect(0, 0, W, H);
+
+    var g2 = ctx.createRadialGradient(W * 0.88, H * 0.14, 10, W * 0.88, H * 0.14, W * 0.65);
+    g2.addColorStop(0, 'rgba(185, 103, 255, 0.24)');
+    g2.addColorStop(1, 'rgba(185, 103, 255, 0)');
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, 0, W, H);
+
+    var g3 = ctx.createRadialGradient(W * 0.5, H * 0.96, 10, W * 0.5, H * 0.96, W * 0.65);
+    g3.addColorStop(0, 'rgba(255, 42, 109, 0.16)');
+    g3.addColorStop(1, 'rgba(255, 42, 109, 0)');
+    ctx.fillStyle = g3;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.045)';
+    ctx.lineWidth = 1;
+    for (var x = 48; x < W; x += 48) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (var y = 48; y < H; y += 48) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    var pad = 28;
+    var cut = 26;
+    var borderGrad = ctx.createLinearGradient(0, 0, W, H);
+    borderGrad.addColorStop(0, 'rgba(0, 240, 255, 0.65)');
+    borderGrad.addColorStop(0.5, 'rgba(185, 103, 255, 0.55)');
+    borderGrad.addColorStop(1, 'rgba(255, 42, 109, 0.6)');
+    ctx.strokeStyle = borderGrad;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pad, pad);
+    ctx.lineTo(W - pad - cut, pad);
+    ctx.lineTo(W - pad, pad + cut);
+    ctx.lineTo(W - pad, H - pad);
+    ctx.lineTo(pad, H - pad);
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  function openShareModalBase(titleText, filename) {
+    if (!shareModal) return;
+    lastShareFocus = document.activeElement;
+    currentShareBlob = null;
+    currentShareFilename = filename;
+    if (shareTitle) shareTitle.textContent = titleText;
+    if (shareLoading) shareLoading.hidden = false;
+    if (sharePreview) {
+      sharePreview.hidden = true;
+      sharePreview.removeAttribute('src');
+    }
+    shareModal.hidden = false;
+    document.body.classList.add('is-locked');
+  }
+
+  function finishShareCanvas(canvas) {
+    if (!shareModal || shareModal.hidden) return;
+    try {
+      var dataUrl = canvas.toDataURL('image/png');
+      if (sharePreview) {
+        sharePreview.src = dataUrl;
+        sharePreview.hidden = false;
+      }
+      if (shareLoading) shareLoading.hidden = true;
+      if (canvas.toBlob) {
+        canvas.toBlob(function (blob) { currentShareBlob = blob; }, 'image/png');
+      }
+    } catch (err) {
+      if (shareLoading) shareLoading.textContent = '生成失败，请重试';
+    }
+  }
+
+  function closeShareModal() {
+    if (!shareModal || shareModal.hidden) return;
+    shareModal.hidden = true;
+    if ((!modal || modal.hidden) && (!drawer || drawer.hidden)) {
+      document.body.classList.remove('is-locked');
+    }
+    if (lastShareFocus && lastShareFocus.focus) {
+      lastShareFocus.focus({ preventScroll: true });
+    }
+    lastShareFocus = null;
+  }
+
+  function openMovieShareCard(m) {
+    openShareModalBase('单片分享卡 · ' + m.title, '电影档案-' + m.title.replace(/[\\/:*?"<>|]/g, '') + '.png');
+    var ready = function () {
+      loadCanvasImage(m.poster || m.thumb).then(function (posterImg) {
+        var W = 900, H = 1360;
+        var canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        var ctx = canvas.getContext('2d');
+        var fontSans = '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, sans-serif';
+        var fontMono = '"Plex Mono", ui-monospace, Consolas, monospace';
+
+        drawCyberFrame(ctx, W, H);
+
+        // 顶部眉标
+        ctx.font = '600 18px ' + fontMono;
+        ctx.fillStyle = '#ff2a6d';
+        ctx.fillText('//', 62, 82);
+        ctx.fillStyle = '#00f0ff';
+        ctx.fillText('CINEMA UNIVERSE · PRIVATE FILM ARCHIVE', 94, 82);
+
+        // 海报区域（原比例等比缩放）
+        var boxW = 420, boxH = 560;
+        var drawW = 380, drawH = 550;
+        if (posterImg && posterImg.naturalWidth && posterImg.naturalHeight) {
+          var ratio = Math.min(boxW / posterImg.naturalWidth, boxH / posterImg.naturalHeight);
+          drawW = Math.round(posterImg.naturalWidth * ratio);
+          drawH = Math.round(posterImg.naturalHeight * ratio);
+        }
+        var px = Math.round((W - drawW) / 2);
+        var py = 114 + Math.round((boxH - drawH) / 2);
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 240, 255, 0.28)';
+        ctx.shadowBlur = 32;
+        roundRectPath(ctx, px, py, drawW, drawH, 14);
+        ctx.fillStyle = '#0d1322';
+        ctx.fill();
+        ctx.restore();
+
+        if (posterImg) {
+          ctx.save();
+          roundRectPath(ctx, px, py, drawW, drawH, 14);
+          ctx.clip();
+          ctx.drawImage(posterImg, px, py, drawW, drawH);
+          ctx.restore();
+        }
+        roundRectPath(ctx, px, py, drawW, drawH, 14);
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.42)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 若已打卡看过，海报右上角盖霓虹印章
+        if (isSeenMovie(m)) {
+          var bx = px + drawW - 118, by = py + 16;
+          roundRectPath(ctx, bx, by, 102, 34, 17);
+          ctx.fillStyle = 'rgba(0, 255, 163, 0.92)';
+          ctx.fill();
+          ctx.font = '700 17px ' + fontSans;
+          ctx.fillStyle = '#04130d';
+          ctx.textAlign = 'center';
+          ctx.fillText('✓ 已看过', bx + 51, by + 23);
+          ctx.textAlign = 'left';
+        }
+
+        // 片名与元数据
+        var curY = 732;
+        ctx.textAlign = 'center';
+        var titleSize = m.title.length > 14 ? 36 : 46;
+        ctx.font = '700 ' + titleSize + 'px ' + fontSans;
+        ctx.fillStyle = '#e8f6ff';
+        ctx.fillText(m.title, W / 2, curY);
+
+        curY += 38;
+        ctx.font = '500 20px ' + fontSans;
+        ctx.fillStyle = '#9db7d0';
+        var metaLine = m.year + ' · ' + m._countries.slice(0, 3).join(' / ') +
+          (m._directors.length ? ' · ' + m._directors.slice(0, 2).join(' / ') : '') +
+          (m.runtime ? ' · ' + cleanRuntime(m.runtime.split('/')[0]) : '');
+        var metaLines = wrapCanvasText(ctx, metaLine, W - 140, 1);
+        ctx.fillText(metaLines[0] || '', W / 2, curY);
+        ctx.textAlign = 'left';
+
+        // 三方评分卡
+        curY += 36;
+        var cards = [
+          { label: '豆瓣评分', val: m.douban.score ? m.douban.score.toFixed(1) : '暂无', sub: m.douban.count ? fmtCount(m.douban.count) : '' },
+          { label: 'IMDb', val: m.imdb.score ? m.imdb.score.toFixed(1) : '暂无', sub: m.imdb.count ? fmtCount(m.imdb.count) : '' },
+          { label: '烂番茄', val: m.rt != null ? m.rt + '%' : '暂无', sub: m.rt != null ? 'Tomatometer' : '' }
+        ];
+        var cw = 242, ch = 104, cgap = 24;
+        var startX = Math.round((W - (cw * 3 + cgap * 2)) / 2);
+        cards.forEach(function (c, idx) {
+          var cx = startX + idx * (cw + cgap);
+          roundRectPath(ctx, cx, curY, cw, ch, 12);
+          ctx.fillStyle = 'rgba(16, 22, 38, 0.9)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(0, 240, 255, 0.25)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.font = '500 16px ' + fontSans;
+          ctx.fillStyle = '#8ea6c0';
+          ctx.fillText(c.label, cx + 20, curY + 32);
+
+          ctx.font = '700 36px ' + fontMono;
+          ctx.fillStyle = idx === 0 ? '#ffd678' : '#e8f6ff';
+          ctx.fillText(c.val, cx + 20, curY + 78);
+
+          if (c.sub) {
+            var vw = ctx.measureText(c.val).width;
+            ctx.font = '400 14px ' + fontSans;
+            ctx.fillStyle = '#8ea6c0';
+            ctx.fillText(c.sub, cx + 28 + vw, curY + 76);
+          }
+        });
+
+        // 简介引用框
+        curY += 136;
+        var rawSum = (window.MOVIE_SUMMARIES && m.imdbId && window.MOVIE_SUMMARIES[m.imdbId]) || '';
+        var sumText = cleanSummaryText(rawSum) || (m._genres.join(' / ') + ' · 收录于私人电影档案');
+        var boxX = 62, boxWidth = W - 124, boxHeight = 200;
+        roundRectPath(ctx, boxX, curY, boxWidth, boxHeight, 10);
+        ctx.fillStyle = 'rgba(14, 20, 34, 0.85)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.2)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#00f0ff';
+        ctx.fillRect(boxX, curY + 12, 4, boxHeight - 24);
+
+        ctx.font = '600 15px ' + fontMono;
+        ctx.fillStyle = '#00f0ff';
+        ctx.fillText('// 剧情简介', boxX + 24, curY + 36);
+
+        ctx.font = '400 21px ' + fontSans;
+        ctx.fillStyle = '#c8d9ea';
+        var sumLines = wrapCanvasText(ctx, sumText, boxWidth - 48, 4);
+        sumLines.forEach(function (ln, li) {
+          ctx.fillText(ln, boxX + 24, curY + 74 + li * 34);
+        });
+
+        // 底部网址栏
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
+        ctx.beginPath(); ctx.moveTo(62, H - 104); ctx.lineTo(W - 62, H - 104); ctx.stroke();
+
+        ctx.font = '600 22px ' + fontMono;
+        ctx.fillStyle = '#00f0ff';
+        ctx.fillText('guojunchen.com/movie/', 62, H - 62);
+        ctx.textAlign = 'right';
+        ctx.font = '500 18px ' + fontSans;
+        ctx.fillStyle = '#8ea6c0';
+        ctx.fillText('电影档案 · 102 部私人片单', W - 62, H - 62);
+        ctx.textAlign = 'left';
+
+        finishShareCanvas(canvas);
+      });
+    };
+    if (window.MOVIE_SUMMARIES) {
+      ready();
+    } else {
+      ensureSummaries(ready);
+    }
+  }
+
+  function overlapTitleFor(pct) {
+    if (pct === 0) return '新旅人 · 宝藏片单待探索';
+    if (pct <= 20) return '初识同好 · 电影雷达初连线';
+    if (pct <= 45) return '灵魂共振 · 审美频段高度契合';
+    if (pct <= 70) return '资深影迷 · 银幕阅历旗鼓相当';
+    if (pct <= 90) return '口味孪生 · 几乎共享同一份书架';
+    return '终极知音 · 百里挑一的影迷知己';
+  }
+
+  function openOverlapShareCard() {
+    var watched = getSeenMovies();
+    var total = MOVIES.length;
+    var count = watched.length;
+    var pct = total ? Math.round((count / total) * 100) : 0;
+    openShareModalBase('观影重合度战报 · ' + pct + '%', '电影档案-观影重合度' + pct + '%.png');
+
+    var showcase = (count > 0 ? watched : MOVIES)
+      .slice()
+      .sort(function (a, b) { return (b.douban.score || 0) - (a.douban.score || 0); })
+      .slice(0, 12);
+
+    Promise.all(showcase.map(function (m) { return loadCanvasImage(m.thumb); })).then(function (imgs) {
+      var W = 960, H = 1280;
+      var canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      var ctx = canvas.getContext('2d');
+      var fontSans = '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, sans-serif';
+      var fontMono = '"Plex Mono", ui-monospace, Consolas, monospace';
+
+      drawCyberFrame(ctx, W, H);
+
+      ctx.font = '600 18px ' + fontMono;
+      ctx.fillStyle = '#ff2a6d';
+      ctx.fillText('//', 62, 82);
+      ctx.fillStyle = '#00f0ff';
+      ctx.fillText('CINEMA OVERLAP REPORT · 观影重合度战报', 94, 82);
+
+      // 超大百分比
+      var pctGrad = ctx.createLinearGradient(62, 120, 420, 260);
+      pctGrad.addColorStop(0, '#00f0ff');
+      pctGrad.addColorStop(0.55, '#b967ff');
+      pctGrad.addColorStop(1, '#ff2a6d');
+      ctx.font = '700 128px ' + fontMono;
+      ctx.fillStyle = pctGrad;
+      ctx.fillText(pct + '%', 62, 232);
+
+      // 右侧称号与统计
+      var rx = 430;
+      ctx.font = '700 28px ' + fontSans;
+      ctx.fillStyle = '#e8f6ff';
+      ctx.fillText('看过相同影片 ' + count + ' / ' + total + ' 部', rx, 160);
+
+      // 称号徽章
+      var badgeText = overlapTitleFor(pct);
+      ctx.font = '600 20px ' + fontSans;
+      var bw = Math.min(460, ctx.measureText(badgeText).width + 36);
+      roundRectPath(ctx, rx, 180, bw, 42, 21);
+      ctx.fillStyle = 'rgba(185, 103, 255, 0.22)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(185, 103, 255, 0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#e8f6ff';
+      ctx.fillText(badgeText, rx + 18, 208);
+
+      // 霓虹进度条
+      var barX = 62, barY = 266, barW = W - 124, barH = 14;
+      roundRectPath(ctx, barX, barY, barW, barH, 7);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.fill();
+      if (pct > 0) {
+        roundRectPath(ctx, barX, barY, Math.max(18, Math.round(barW * pct / 100)), barH, 7);
+        ctx.fillStyle = pctGrad;
+        ctx.fill();
+      }
+
+      // 最爱类型 Top 3
+      var gMap = {};
+      (count > 0 ? watched : MOVIES).forEach(function (m) {
+        m._genres.forEach(function (g) { gMap[g] = (gMap[g] || 0) + 1; });
+      });
+      var topGenres = Object.keys(gMap).sort(function (a, b) { return gMap[b] - gMap[a]; }).slice(0, 4);
+      var tagX = 62, tagY = 308;
+      ctx.font = '500 17px ' + fontSans;
+      ctx.fillStyle = '#8ea6c0';
+      var tagTitle = count > 0 ? '共同偏爱类型：' : '片单高频类型：';
+      ctx.fillText(tagTitle, tagX, tagY + 24);
+      tagX += ctx.measureText(tagTitle).width + 8;
+      topGenres.forEach(function (g) {
+        var label = g + ' · ' + gMap[g];
+        var tw = ctx.measureText(label).width + 26;
+        if (tagX + tw > W - 62) return;
+        roundRectPath(ctx, tagX, tagY, tw, 34, 17);
+        ctx.fillStyle = 'rgba(0, 240, 255, 0.1)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#00f0ff';
+        ctx.fillText(label, tagX + 13, tagY + 23);
+        tagX += tw + 10;
+      });
+
+      // 代表海报拼图（4 列 × 最多 3 行）
+      ctx.font = '600 17px ' + fontMono;
+      ctx.fillStyle = '#b8cbe0';
+      ctx.fillText(count > 0 ? '// 共同看过的高分代表作' : '// 站长高分私藏推荐（点选打卡生成专属战报）', 62, 390);
+
+      var cols = 4, gapX = 20, gapY = 20;
+      var gridW = W - 124;
+      var cellW = Math.floor((gridW - gapX * (cols - 1)) / cols);
+      var cellH = Math.round(cellW * 1.18);
+      var startGridY = 414;
+
+      showcase.forEach(function (m, idx) {
+        var col = idx % cols;
+        var row = Math.floor(idx / cols);
+        var cx = 62 + col * (cellW + gapX);
+        var cy = startGridY + row * (cellH + gapY);
+        var im = imgs[idx];
+
+        ctx.save();
+        roundRectPath(ctx, cx, cy, cellW, cellH, 10);
+        ctx.fillStyle = '#0e1526';
+        ctx.fill();
+        ctx.clip();
+        if (im && im.naturalWidth && im.naturalHeight) {
+          var scale = Math.max(cellW / im.naturalWidth, cellH / im.naturalHeight);
+          var dw = im.naturalWidth * scale;
+          var dh = im.naturalHeight * scale;
+          ctx.drawImage(im, cx + (cellW - dw) / 2, cy + (cellH - dh) / 2, dw, dh);
+        }
+        // 底部标题渐隐条
+        var fade = ctx.createLinearGradient(0, cy + cellH - 64, 0, cy + cellH);
+        fade.addColorStop(0, 'rgba(5, 6, 10, 0)');
+        fade.addColorStop(1, 'rgba(5, 6, 10, 0.92)');
+        ctx.fillStyle = fade;
+        ctx.fillRect(cx, cy + cellH - 64, cellW, 64);
+
+        ctx.font = '600 16px ' + fontSans;
+        ctx.fillStyle = '#e8f6ff';
+        var tLine = wrapCanvasText(ctx, m.title, cellW - 18, 1)[0] || m.title;
+        ctx.fillText(tLine, cx + 10, cy + cellH - 12);
+        ctx.restore();
+
+        roundRectPath(ctx, cx, cy, cellW, cellH, 10);
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.26)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      });
+
+      // 底部网址栏
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
+      ctx.beginPath(); ctx.moveTo(62, H - 102); ctx.lineTo(W - 62, H - 102); ctx.stroke();
+
+      ctx.font = '600 22px ' + fontMono;
+      ctx.fillStyle = '#00f0ff';
+      ctx.fillText('guojunchen.com/movie/', 62, H - 58);
+      ctx.textAlign = 'right';
+      ctx.font = '500 18px ' + fontSans;
+      ctx.fillStyle = '#8ea6c0';
+      ctx.fillText('来测测你与站长看过几部相同的电影', W - 62, H - 58);
+      ctx.textAlign = 'left';
+
+      finishShareCanvas(canvas);
+    });
+  }
+
+  function bindShareModal() {
+    if (!shareModal) return;
+    shareModal.addEventListener('click', function (e) {
+      if (e.target.closest('[data-share-close]')) {
+        closeShareModal();
+        return;
+      }
+      if (e.target.closest('#shareDownloadBtn')) {
+        if (!sharePreview || !sharePreview.src) return;
+        var a = document.createElement('a');
+        a.href = sharePreview.src;
+        a.download = currentShareFilename || 'movie-share.png';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast('已开始下载 PNG 长图');
+        return;
+      }
+      if (e.target.closest('#shareCopyImgBtn')) {
+        if (currentShareBlob && navigator.clipboard && navigator.clipboard.write && window.ClipboardItem) {
+          navigator.clipboard.write([new ClipboardItem({ 'image/png': currentShareBlob })]).then(function () {
+            showToast('已复制图片到剪贴板');
+          }, function () {
+            showToast('复制图片失败，请点击下载或右键保存');
+          });
+        } else {
+          showToast('当前浏览器不支持复制图片，请点击下载 PNG');
+        }
+      }
+    });
   }
 
   /* ---------- 9. 导航与全局交互 ---------- */
@@ -1672,30 +2569,67 @@
       }
     });
 
-    // 全局按 / 快速聚焦搜索框（延后一帧聚焦，避免 '/' 字符被写入输入框）
+    // 全局快捷键：/ 或 Ctrl/Cmd+K 聚焦搜索；R 随机抽片
+    function focusSearchBox() {
+      if (shareModal && !shareModal.hidden) closeShareModal();
+      if (modal && !modal.hidden) closeDetail();
+      if (drawer && !drawer.hidden) closeDrawer();
+      var inp = $('#searchInput');
+      if (!inp) return;
+      var lib = $('#library');
+      if (lib) lib.scrollIntoView({ behavior: scrollBehavior() });
+      setTimeout(function () {
+        inp.focus({ preventScroll: true });
+        inp.select();
+      }, 0);
+    }
+
     document.addEventListener('keydown', function (e) {
-      if (!modal.hidden || e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      // Ctrl+K / Cmd+K：全局随时聚焦搜索框
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'k') {
+        e.preventDefault();
+        focusSearchBox();
+        return;
+      }
+
       var tag = (e.target && e.target.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
-      e.preventDefault();
-      var inp = $('#searchInput');
-      if (inp) {
-        var lib = $('#library');
-        if (lib) lib.scrollIntoView({ behavior: scrollBehavior() });
-        setTimeout(function () {
-          inp.focus({ preventScroll: true });
-          inp.select();
-        }, 0);
+
+      // /：聚焦搜索框
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && modal.hidden) {
+        e.preventDefault();
+        focusSearchBox();
+        return;
+      }
+
+      // R：随机推荐影片（弹窗开着则直接换下一部）
+      if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if ((lightbox && !lightbox.hidden) || (shareModal && !shareModal.hidden)) return;
+        e.preventDefault();
+        var pool = filtered.length ? filtered : MOVIES;
+        var candidates = !modal.hidden && pool.length > 1
+          ? pool.filter(function (o) { return o._i !== currentIdx; })
+          : pool;
+        var pick = candidates[Math.floor(Math.random() * candidates.length)];
+        if (pick) {
+          navList = pool.map(function (m) { return m._i; });
+          openDetail(pick._i);
+          showToast('随机推荐：' + pick.title);
+        }
       }
     });
   }
 
   /* ---------- 10. 初始化 ---------- */
   function init() {
+    loadSeen();
     renderHero();
     initFilters();
+    suppressingUrlSync = true;
+    readStateFromUrl();
     bindFilters();
-    refresh();
+    refresh('none');
+    suppressingUrlSync = false;
 
     bindTimeline();
     bindPeople();
@@ -1704,6 +2638,7 @@
     initDeferred();
 
     bindDetail();
+    bindShareModal();
     bindGlobal();
 
     // 空闲时再挂载大屏左右双翼海报氛围墙，不影响首屏加载速度
